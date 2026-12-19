@@ -126,6 +126,7 @@ function multiband(buffer, s) {
       [180, 110, 75][i],
     ),
   );
+  const minimum = [1, 1, 1];
   const trims = [0, 1, 2].map((i) => db(s["trim" + i]));
   const low = 1 - Math.exp((-2 * Math.PI * 140) / rate),
     high = 1 - Math.exp((-2 * Math.PI * 3000) / rate);
@@ -141,9 +142,13 @@ function multiband(buffer, s) {
     const g0 = trims[0] * gains[0](a, b),
       g1 = trims[1] * gains[1](c - a, d - b),
       g2 = trims[2] * gains[2](l[i] - c, r[i] - d);
+    minimum[0] = Math.min(minimum[0], g0 / trims[0]);
+    minimum[1] = Math.min(minimum[1], g1 / trims[1]);
+    minimum[2] = Math.min(minimum[2], g2 / trims[2]);
     l[i] = a * g0 + (c - a) * g1 + (l[i] - c) * g2;
     r[i] = b * g0 + (d - b) * g1 + (r[i] - d) * g2;
   }
+  buffer.bandReduction = minimum.map((g) => Math.max(0, -20 * Math.log10(g)));
 }
 function midSide(buffer, s) {
   const l = buffer.getChannelData(0),

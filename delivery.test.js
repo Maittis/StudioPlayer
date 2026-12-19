@@ -138,3 +138,21 @@ test("rolling loudness and gated range follow a 10 dB level change", () => {
   assert.ok(Math.abs(history.momentary[40] + 20) < 0.1);
   assert.ok(Math.abs(history.shortTerm[110] + 10) < 0.1);
 });
+test("hardware meters measure peak reduction before output trim", () => {
+  const settings = {
+    ...finishingDefaults(),
+    multi: true,
+    ratio0: 4,
+    threshold0: -36,
+    ratio1: 1,
+    ratio2: 1,
+  };
+  const readings = [-6, 6].map((trim0) => {
+    const b = sine(50);
+    finish(b, { ...settings, trim0 });
+    return b.bandReduction;
+  });
+  assert.ok(readings[0][0] > 10);
+  assert.ok(Math.abs(readings[0][0] - readings[1][0]) < 1e-6);
+  assert.deepEqual(readings[0].slice(1), [0, 0]);
+});

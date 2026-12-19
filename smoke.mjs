@@ -134,6 +134,23 @@ try {
       .textContent.includes("True peak reduction"),
   );
   assert.ok(await page.isChecked("#tpEnabled"));
+  const meters = page.locator(".bandUnit output");
+  assert.equal(await meters.count(), 3);
+  for (const value of await meters.allTextContents())
+    assert.match(value, /\d+\.\d+ dB/);
+  const knob = page.getByLabel("Bass trim dB", { exact: true });
+  await knob.scrollIntoViewIfNeeded();
+  const box = await knob.boundingBox();
+  const prior = Number(await knob.inputValue());
+  await page.mouse.move(box.x + 32, box.y + 32);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 32, box.y + 12);
+  await page.mouse.up();
+  assert.equal(Number(await knob.inputValue()), prior + 1.5);
+  await knob.press("ArrowDown");
+  assert.equal(Number(await knob.inputValue()), prior + 1);
+  assert.match(await meters.first().textContent(), /—/);
+  await knob.fill(String(prior));
   await page.click("#stage-resonance summary");
   await page.click("#toggle-resonance");
   await page.click("#stage-msEq summary");

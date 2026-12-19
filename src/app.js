@@ -1,3 +1,4 @@
+import { dial, bandPanel, showReduction } from "./hardware.js";
 import { createAudition } from "./audition.js";
 import { stages, suggest } from "./finishing.js";
 import {
@@ -150,7 +151,8 @@ function slider(parent, t, key, title, min, max, step = 0.5) {
         const thresh = $("master").querySelector('[aria-label="Threshold dB"]');
         if (thresh) {
           thresh.value = -16;
-          thresh.nextElementSibling.textContent = "-16";
+          thresh.closest(".dial").querySelector("span").textContent = "-16 dB";
+          thresh.refreshDial();
         }
       }
       if (key === "target") $("target").value = master.target;
@@ -165,11 +167,64 @@ function slider(parent, t, key, title, min, max, step = 0.5) {
     };
   el.append(input, v);
   parent.append(el);
+  if (parent.classList.contains("dialRow")) {
+    const ratio = title.toLowerCase().includes("ratio") || key === "ratio";
+    const unit = ratio
+      ? " : 1"
+      : title.includes("dB") || String(key).startsWith("ms")
+        ? " dB"
+        : title.endsWith("Hz")
+          ? " Hz"
+          : "";
+    const knob = dial(
+      input,
+      String(key).startsWith("ms")
+        ? title
+        : title
+            .replace(/^(Bass|Mid|High) /, "")
+            .replace(/ (dB|Hz)$/, "")
+            .replace(/^Comp$|^threshold$/, "Threshold")
+            .replace(/Ratio : 1|Compression/, "Ratio"),
+      unit,
+    );
+    knob.append(v);
+    el.replaceWith(knob);
+    const display = () => (v.textContent = input.value + unit);
+    input.addEventListener("input", display);
+    display();
+  }
 }
 function controls(id, t) {
   const el = $(id);
   el.replaceChildren();
   if (!t) return;
+  function compressorPanel() {
+    const box = document.createElement("div");
+    box.className = "steel compBox";
+    box.innerHTML =
+      "<h4>" +
+      (t === master ? "Bus" : "Channel") +
+      ' compressor</h4><div class="dialRow"></div>';
+    el.append(box);
+    slider(
+      box.lastChild,
+      t,
+      "threshold",
+      t === master ? "Threshold dB" : "Comp dB",
+      -60,
+      0,
+      t === master ? 0.1 : 0.5,
+    );
+    slider(
+      box.lastChild,
+      t,
+      "ratio",
+      t === master ? "Compression" : "Ratio : 1",
+      1,
+      20,
+      t === master ? 0.1 : 0.5,
+    );
+  }
   const control = (...args) => slider(el, t, ...args);
   if (t === master) {
     control("low", "Bass · 100 Hz", -12, 12, 0.1);
@@ -178,13 +233,13 @@ function controls(id, t) {
     control("high", "Air · 8.5 kHz", -12, 12, 0.1);
     for (const [i, name] of ["Sub · 26 Hz", "Low mids · 270 Hz"].entries())
       slider(el, master.regionGains, i, name, -12, 12, 0.1);
-    control("ratio", "Compression", 1, 20, 0.1);
+
     control("target", "Target LUFS", -36, -5, 0.1);
     control("width", "Stereo width %", 0, 200, 1);
     control("saturation", "Saturation %", 0, 100, 1);
     control("ceiling", "Peak ceiling dBFS", -60, 0, 0.1);
     control("volume", "Output dB", -60, 12, 0.1);
-    control("threshold", "Threshold dB", -60, 0, 0.1);
+    compressorPanel();
     return;
   }
   control("volume", "Gain dB", -60, 12);
@@ -195,8 +250,7 @@ function controls(id, t) {
   control("low", "Low dB", -12, 12);
   control("mid", "Mid dB", -12, 12);
   control("high", "High dB", -12, 12);
-  control("threshold", "Comp dB", -60, 0);
-  control("ratio", "Ratio : 1", 1, 20);
+  compressorPanel();
   if (t === master) {
     control("width", "Width %", 0, 200, 1);
     control("ceiling", "Ceiling dB", -60, 0, 0.1);
@@ -670,6 +724,7 @@ function syncRack() {
     toggle.textContent = on ? "On" : "Off";
     for (const [key, input, output, unit] of sliders) {
       input.value = master[key];
+      input.refreshDial();
       output.textContent = master[key] + unit;
     }
   });
@@ -704,6 +759,10 @@ function initRack() {
       p.name +
         (p.key === "punch" ? " absolute gain change" : " gain reduction"),
     );
+    const row = document.createElement("div");
+    row.className = "dialRow";
+    card.append(row);
+    card.classList.add("steel");
     for (const [key, name, min, max, step, , unit] of p.controls) {
       const label = document.createElement("label");
       label.innerHTML = '<span></span><output></output><input type="range">';
@@ -724,7 +783,9 @@ function initRack() {
         syncPlayback();
       };
       sliders.push([key, input, output, unit]);
-      card.append(label);
+      const knob = dial(input, name, unit);
+      knob.append(output);
+      row.append(knob);
     }
     rackCards.push({ card, selector, toggle, sliders, meter, value });
     $("rackGrid").append(card);
@@ -768,7 +829,9 @@ function finishingUI() {
   for (const [key, name, description, fields] of stages) {
     const panel = document.createElement("details"),
       summary = document.createElement("summary");
-    panel.open = document.getElementById("stage-" + key)?.open ?? master[key];
+    panel.open =
+      document.getElementById("stage-" + key)?.open ??
+      (key === "multi" || master[key]);
     panel.id = "stage-" + key;
     summary.textContent = name + (master[key] ? " · On" : " · Off");
     const note = document.createElement("p"),
@@ -778,13 +841,27 @@ function finishingUI() {
     enable.id = "toggle-" + key;
     enable.onclick = () =>
       applyMaster({ [key]: !master[key] }, name + " updated");
-    panel.append(summary, note, enable);
+    panel.className = "steel";
+    panel.classList.toggle("powered", !!master[key]);
+    const bank = document.createElement("div");
+    bank.className = key === "multi" ? "bandBank" : "dialRow";
+    if (key === "multi") bank.append(...[0, 1, 2].map(bandPanel));
+    panel.append(summary, note, enable, bank);
     for (const [id, title, min, max, step] of fields) {
-      slider(panel, master, id, title, min, max, step);
+      slider(
+        key === "multi" ? bank.children[+id.at(-1)].lastChild : bank,
+        master,
+        id,
+        title,
+        min,
+        max,
+        step,
+      );
     }
     const old = $(panel.id);
     if (old) old.replaceWith(panel);
     else $("proTools").append(panel);
+    if (key === "multi") showReduction(null);
   }
 }
 $("adaptive").onclick = () => {
@@ -863,6 +940,7 @@ function refreshMaster() {
   update();
 }
 function invalidate() {
+  showReduction(null);
   $("processReport").textContent = "";
   renderMeters = null;
   meterRack(null);
@@ -1035,6 +1113,7 @@ $("halt").onclick = () => {
   offset = 0;
 };
 function rendered(buffer) {
+  showReduction(buffer.bandReduction);
   $("processReport").textContent = [
     buffer.tpReduction != null
       ? "True peak reduction " + buffer.tpReduction.toFixed(2) + " dB"

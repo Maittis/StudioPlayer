@@ -871,3 +871,258 @@ dialog {
 #finishPanel {
   scroll-margin-top: 110px;
 }
+#proTools {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0;
+}
+#stage-multi {
+  grid-column: 1/-1;
+}
+.steel,
+#proTools details.steel,
+#rackGrid article.steel {
+  --metal: linear-gradient(#41474e, #292e34 14%, #202429 86%, #171a1e);
+  background:
+    repeating-linear-gradient(0deg, #fff1 0, transparent 1px, transparent 3px),
+    var(--metal);
+  border: 1px solid #090b0f;
+  border-radius: 7px;
+  box-shadow:
+    inset 0 1px #ffffff45,
+    inset 0 -3px #11151a,
+    0 3px 6px #0007;
+  padding: 16px;
+  min-width: 0;
+  color: #f1eee7;
+  --ink: #ffbc73;
+}
+#proTools summary {
+  font-size: 15px;
+  font-weight: 700;
+  color: #f4f1e9;
+  cursor: pointer;
+  letter-spacing: 0.4px;
+}
+#proTools summary:after,
+.plugTitle:after {
+  content: "";
+  float: right;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #161919;
+  box-shadow:
+    0 0 0 2px #0c0f10,
+    0 2px 2px #fff5;
+  margin: 5px;
+}
+#proTools .powered summary:after,
+#rackGrid:not(.muted) .enabled .plugTitle:after {
+  background: #bbffe6;
+  box-shadow:
+    0 0 0 2px #101b15,
+    0 0 10px 2px #53ffc6;
+}
+#lab #proTools p {
+  font-size: 13px;
+  color: #ccd2d9;
+  display: inline-block;
+  margin: 10px 12px 10px 0;
+}
+#lab #proTools button {
+  padding: 6px 13px;
+  font-size: 12px;
+  background: linear-gradient(#414853, #262b32);
+  box-shadow:
+    0 2px 0 #090b0d,
+    inset 0 1px #fff4;
+}
+.bandBank {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 9px;
+}
+.bandUnit {
+  --ink: #ffc077;
+  background: #10171e66;
+  border-radius: 5px;
+  box-shadow:
+    inset 0 1px 4px #0009,
+    0 1px #fff3;
+  padding: 12px 6px;
+  text-align: center;
+  min-width: 0;
+}
+.bandUnit:nth-child(2),
+#stage-dynamic {
+  --ink: #83e5cf;
+}
+.bandUnit:nth-child(3),
+#stage-msEq {
+  --ink: #a2cfff;
+}
+.steel h4 {
+  font: bold 11px system-ui;
+  text-transform: uppercase;
+  letter-spacing: 1.4px;
+  color: var(--ink);
+  margin: 2px 0 10px;
+  text-align: center;
+}
+.bandUnit svg {
+  display: block;
+  width: min(80%, 220px);
+  margin: auto;
+  background: radial-gradient(
+    ellipse at 50% 75%,
+    #ffefc6,
+    #ffda90 65%,
+    #aa702c
+  );
+  border: 5px solid #111416;
+  border-radius: 7px;
+  box-shadow:
+    0 1px 1px #fff6,
+    inset 0 4px 10px #573206a6;
+  color: #3b2819;
+}
+.bandUnit output {
+  display: block;
+  color: #dce1e3;
+  margin: 9px 0;
+  font: 12px monospace;
+}
+.dialRow {
+  display: flex;
+  justify-content: space-evenly;
+  gap: 14px 2px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.dial {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 6px;
+  flex: 1 0 78px;
+  text-align: center;
+  min-width: 0;
+}
+.dial b {
+  font: 600 10px/1.25 system-ui;
+  text-transform: uppercase;
+  letter-spacing: 0.65px;
+  color: #e5e7e9;
+  text-shadow: 0 1px #000;
+}
+.bezel {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 45deg,
+    transparent 90deg,
+    #ddd 90deg calc(225deg + var(--angle)),
+    #85898c 0
+  );
+  isolation: isolate;
+}
+.bezel:before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    from -136deg,
+    transparent 0 2deg,
+    #24292e 2deg 13.5deg
+  );
+  mask: radial-gradient(circle, transparent 52%, #000 53%);
+}
+.bezel i {
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #434950 0 51%, #171a1d 53%, transparent 56%),
+    repeating-conic-gradient(#0a0c0e 0deg 3deg, #555b60 4deg 6deg);
+  box-shadow:
+    0 4px 5px #000b,
+    0 0 0 2px #151719;
+}
+.bezel i:before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #72787f, #363c43 44%, #20242a 80%);
+  box-shadow:
+    inset 0 1px 1px #fff7,
+    0 2px 3px black;
+}
+.bezel i:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(var(--ink), var(--ink)) center 4px/3px 19px
+    no-repeat;
+  transform: rotate(var(--angle));
+  filter: drop-shadow(0 0 2px #000);
+}
+#rackGrid .bezel input,
+.bezel input[type="range"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.bezel:focus-within {
+  outline: 2px solid #8adfff;
+  outline-offset: 3px;
+}
+.dial span,
+.dial output {
+  font: 12px monospace;
+  color: var(--ink);
+  background: #0f1317;
+  border-radius: 4px;
+  padding: 3px 6px;
+  box-shadow:
+    0 1px #fff2,
+    inset 0 1px 3px #000;
+}
+.compBox {
+  margin: 14px 0;
+  padding: 12px 6px;
+}
+@media (max-width: 940px) {
+  #proTools,
+  .bandBank {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 420px) {
+  #proTools details.steel {
+    padding: 10px;
+  }
+  .dial {
+    flex-basis: 68px;
+  }
+  .bezel {
+    width: 64px;
+    height: 64px;
+  }
+  .dial b {
+    letter-spacing: 0;
+  }
+}
+#stage-msEq .dialRow {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
