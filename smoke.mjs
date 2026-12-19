@@ -339,6 +339,16 @@ try {
     }
   }
   assert.deepEqual(errors, []);
+} catch (error) {
+  if (process.env.GITHUB_ACTIONS) {
+    const message = String(error.stack || error)
+      .slice(0, 1200)
+      .replaceAll("%", "%25")
+      .replaceAll("\r", "%0D")
+      .replaceAll("\n", "%0A");
+    console.error("::error file=smoke.mjs::" + message);
+  }
+  throw error;
 } finally {
   await browser.close();
   server.httpServer.close();
