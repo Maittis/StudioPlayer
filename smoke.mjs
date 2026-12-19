@@ -149,9 +149,14 @@ try {
     () => document.querySelector("#codec").currentTime > 0.5,
   );
   await page.click("#hear-result");
-  await page.waitForFunction(
-    () => document.querySelector("#result").currentTime > 0.5,
-  );
+  await page.waitForFunction(() => {
+    const master = document.querySelector("#result");
+    return (
+      !master.paused &&
+      master.currentTime > 0.5 &&
+      document.querySelector("#hear-result").classList.contains("active")
+    );
+  });
   assert.ok(await page.locator("#codec").evaluate((a) => a.paused));
   assert.match(await page.textContent("#codecReport"), /dBTP/);
   await page.click("#halt");

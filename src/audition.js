@@ -25,12 +25,15 @@ export function createAudition(stopTransport) {
     button.onclick = async () => {
       const position = current ? $(current).currentTime : 0;
       const player = $(id);
-      if (current !== id)
+      if (current !== id) {
+        if (current) $(current).pause();
         player.currentTime = position < player.duration ? position : 0;
+      }
       await player.play();
     };
     $("auditionTabs").append(button);
     $(id).onplay = () => {
+      if ($(id).paused) return;
       stopTransport();
       for (const other of ids) if (other !== id) $(other).pause();
       select(id);
