@@ -943,7 +943,7 @@ profiles.forEach((profile) => {
   b.lastChild.textContent =
     profile.lufs +
     " LUFS measured" +
-    (profile.lockLevel ? " · " + profile.target + " target" : "");
+    (profile.target != null ? " · " + profile.target + " target" : "");
   b.setAttribute("aria-pressed", profile === picked);
   b.onclick = () => {
     picked = profile;

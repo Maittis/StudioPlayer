@@ -56,6 +56,18 @@ export const profiles = [
     target: -11.2,
     lockLevel: true,
   },
+  {
+    name: "Roots Bass",
+    description: "Deep lows · centered stereo",
+    lufs: -10.2,
+    peak: 1.21,
+    sideRatio: 0.277,
+    bands: [
+      -11.16, -3.25, -8.49, -11.07, -10.96, -11.2, -14.07, -17.1, -20.87,
+      -20.98,
+    ],
+    target: -12.9,
+  },
 ];
 export function adapt(source, profile, originalLevel = false) {
   const target =
