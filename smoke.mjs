@@ -127,6 +127,7 @@ try {
     document.getElementById("sourceName").textContent.includes("Project mix"),
   );
   assert.equal(await page.locator("#profiles button").count(), 4);
+  await page.waitForSelector("#runProfile:enabled");
   await page.locator("#profiles button").last().click();
   await page.check("#recordedLevel");
   assert.match(await page.textContent("#profilePlan"), /-24.8 LUFS/);
