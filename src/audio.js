@@ -1,3 +1,4 @@
+import { wav, limitPeaks } from "./delivery.js";
 import { rackDefaults, processMaster } from "./plugins.js";
 import { corrections, correctionStage } from "./reference.js";
 import { outputStage, masteringDefaults } from "./mastering.js";
@@ -54,6 +55,10 @@ export const masterDefaults = () => ({
   ...masteringDefaults(),
   ...corrections(),
   ...rackDefaults(),
+  tpEnabled: false,
+  tpCeiling: -1,
+  tpLook: 5,
+  tpRelease: 100,
 });
 export function masterBus(c, settings, out) {
   const stage = outputStage(c, out),
@@ -69,8 +74,8 @@ export function masterBus(c, settings, out) {
   update();
   return { input: chain.input, update };
 }
-export function render(tracks, master, seconds) {
-  const c = new OfflineAudioContext(2, Math.ceil(seconds * 44100), 44100);
+export function render(tracks, master, seconds, rate = 44100) {
+  const c = new OfflineAudioContext(2, Math.ceil(seconds * rate), rate);
   const bus = masterBus(c, master, c.destination);
   for (const t of tracks) {
     if (!t.buffer || t.mute || (!t.solo && tracks.some((x) => x.solo)))
@@ -83,6 +88,13 @@ export function render(tracks, master, seconds) {
   const snapshot = { ...master };
   return c.startRendering().then((buffer) => {
     buffer.rackMeters = processMaster(buffer, snapshot);
+    if (snapshot.tpEnabled)
+      buffer.tpReduction = limitPeaks(
+        buffer,
+        snapshot.tpCeiling,
+        snapshot.tpLook,
+        snapshot.tpRelease,
+      );
     return buffer;
   });
 }
@@ -151,7 +163,8 @@ export function tune(c, b) {
     y[i] = weights[i] ? y[i] / weights[i] : a[i];
   return out;
 }
-export function encode(b, format) {
+export function encode(b, format, bits = 16, dither = false) {
+  if (format === "wav") return wav(b, bits, dither);
   const channels = [0, 1].map((i) =>
     Int16Array.from(b.getChannelData(i), (v) =>
       Math.round(clamp(v, 1) * 32767),
@@ -166,30 +179,5 @@ export function encode(b, format) {
       );
     return new Blob([...chunks, enc.flush()], { type: "audio/mpeg" });
   }
-  const data = new DataView(new ArrayBuffer(44 + b.length * 4));
-  function str(i, s) {
-    for (const ch of s) data.setUint8(i++, ch.charCodeAt(0));
-  }
-  str(0, "RIFF");
-  str(8, "WAVEfmt ");
-  str(36, "data");
-  for (const [i, v] of [
-    [4, 36 + b.length * 4],
-    [16, 16],
-    [24, b.sampleRate],
-    [28, b.sampleRate * 4],
-    [40, b.length * 4],
-  ])
-    data.setUint32(i, v, true);
-  for (const [i, v] of [
-    [20, 1],
-    [22, 2],
-    [32, 4],
-    [34, 16],
-  ])
-    data.setUint16(i, v, true);
-  channels.forEach((a, ch) =>
-    a.forEach((v, i) => data.setInt16(44 + i * 4 + ch * 2, v, true)),
-  );
-  return new Blob([data], { type: "audio/wav" });
+  throw Error("Unsupported audio format");
 }

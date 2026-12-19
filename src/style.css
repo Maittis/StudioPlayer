@@ -806,3 +806,16 @@ footer {
     font-size: 13px;
   }
 }
+#lab #finishPanel {
+  margin-bottom: 20px;
+}
+#finishPanel input[type="number"] {
+  width: 85px;
+}
+#finishPanel input[type="checkbox"],
+dialog input {
+  accent-color: var(--green);
+}
+dialog {
+  max-width: min(95vw, 510px);
+}

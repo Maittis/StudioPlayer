@@ -379,7 +379,17 @@ function files(id, fn) {
     for (const f of list) await fn(f);
   };
 }
-const decode = async (f) => c.decodeAudioData(await f.arrayBuffer());
+async function decode(f) {
+  const bytes = await f.arrayBuffer(),
+    header = new DataView(bytes);
+  // Preserve high-rate PCM WAV inputs instead of decoding via the monitor rate.
+  if (bytes.byteLength >= 28 && header.getUint32(8) === 0x57415645) {
+    const rate = header.getUint32(24, true);
+    if ([44100, 48000, 88200, 96000].includes(rate))
+      return new OfflineAudioContext(2, 1, rate).decodeAudioData(bytes);
+  }
+  return c.decodeAudioData(bytes);
+}
 files("importAudio", async (f) => {
   stop();
   add(f.name, await decode(f), { start: offset });
@@ -736,7 +746,28 @@ function initRack() {
 }
 initRack();
 
+const finalKeys = ["tpEnabled", "tpCeiling", "tpLook", "tpRelease"];
+for (const key of finalKeys)
+  $(key).onchange = () => {
+    const input = $(key);
+    if (!input.checkValidity() || input.value === "") {
+      refreshMaster();
+      return;
+    }
+    applyMaster(
+      { [key]: input.type === "checkbox" ? input.checked : +input.value },
+      "Render settings updated",
+    );
+  };
+$("bits").onchange = () => {
+  $("dither").disabled = $("bits").value === "32";
+};
 function refreshMaster() {
+  for (const key of finalKeys) {
+    const input = $(key);
+    if (input.type === "checkbox") input.checked = master[key];
+    else input.value = master[key];
+  }
   syncRack();
   summarize();
   $("focusMode").value = master.focusMode;
@@ -1505,14 +1536,25 @@ for (const format of ["wav", "mp3"])
     modal.close();
     if (!tracks.length) return msg("Add audio first");
     msg("Rendering " + format + "…");
-    const mix = await render(tracks, master, length());
+    const bits = format === "wav" ? +$("bits").value : 16,
+      dither = $("dither").checked;
+    const mix = await render(
+      tracks,
+      master,
+      length(),
+      format === "wav" ? +$("rate").value : 44100,
+    );
     const clipped = [0, 1].some((i) =>
       mix.getChannelData(i).some((v) => Math.abs(v) > 1),
     );
-    if (clipped && !confirm("Mix exceeds 0 dBFS. Export with clipping?"))
+    if (
+      bits !== 32 &&
+      clipped &&
+      !confirm("Mix exceeds 0 dBFS. Export with clipping?")
+    )
       return msg("Lower master gain and export again");
     msg("Rendered " + format);
-    const file = encode(mix, format);
+    const file = encode(mix, format, bits, dither);
     if (reference) {
       const exported = await decode(file);
       compareReference(measure(exported), format.toUpperCase() + " export");
