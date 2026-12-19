@@ -1220,3 +1220,21 @@ dialog {
 .bandUnit .dialRow {
   grid-template-columns: repeat(6, minmax(0, 1fr));
 }
+#safety {
+  margin-top: 14px;
+  padding: 14px 16px;
+  background: #10141b;
+  border-radius: 7px;
+  color: #c9d3df;
+  font: 13px/1.8 system-ui;
+  border-left: 3px solid #73e6c2;
+}
+#safety strong {
+  color: #f4f6f9;
+}
+#safety div:has(+ div) {
+  overflow-wrap: anywhere;
+}
+#finishPanel .masterRow {
+  margin-bottom: 12px;
+}

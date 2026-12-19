@@ -178,10 +178,27 @@ try {
   await page.click("#toggle-resonance");
   await page.click("#stage-msEq summary");
   await page.click("#toggle-msEq");
+  await page.check("#linearEQ");
+  await page.selectOption("#tpFactor", "8");
+  await page.selectOption("#shapeFactor", "2");
+  await page.click("#openEQ");
+  await page.locator("#bands input").nth(5).fill("2");
+  await page.getByLabel("Bass width %", { exact: true }).fill("65");
+  await page.click("#listenBank");
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector("#liveCheck")
+        .textContent.includes("correlation") &&
+      document.querySelector("#time").textContent > "00:00.50",
+  );
+  await page.click("#listenBank");
+  await page.click("#home");
   await page.click("#renderPro");
   await page.waitForFunction(() =>
     document.querySelector("#processReport").textContent.includes("Resonances"),
   );
+  assert.match(await page.textContent("#masterCheck"), /correlation/);
   await page.click("#encodePreview");
   await page.waitForSelector("#codec[src]");
   await page.click("#hear-codec");

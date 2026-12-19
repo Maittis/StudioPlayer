@@ -257,3 +257,85 @@ test("width collapses only selected side bands and preserves mono", () => {
     );
   }
 });
+import {
+  monitorChain,
+  liveLimit,
+  qualityMeter,
+  scanQuality,
+} from "./src/monitor.js";
+import { createProcessor, processMaster, rackDefaults } from "./src/plugins.js";
+import { kernel } from "./src/delivery.js";
+import { toneFactory, findPeaks } from "./src/finishing.js";
+import { transform } from "./src/reference.js";
+test("live stereo, dynamic EQ and rack maintain offline response across blocks", () => {
+  const s = {
+    ...finishingDefaults(),
+    ...rackDefaults(),
+    multi: true,
+    image1: 130,
+    dynamic: true,
+    dynHz: 500,
+    dynThreshold: -28,
+    msEq: true,
+    ms01: -4,
+    ms10: 2,
+    ess: true,
+    bassComp: true,
+  };
+  const chain = monitorChain(
+    48000,
+    createProcessor,
+    six,
+    toneFactory,
+    liveLimit,
+    kernel,
+    transform,
+    findPeaks,
+    qualityMeter,
+  );
+  chain.configure(s);
+  const make = () =>
+    signal(
+      (i, c) => 0.4 * Math.sin(i * 0.065 + c) + 0.35 * Math.sin(i * 0.015),
+      48000,
+      0.4,
+    );
+  const a = make(),
+    b = make();
+  finish(a, s);
+  processMaster(a, s);
+  for (let j = 0; j < b.length; j += 128) {
+    const x = b.getChannelData(0).subarray(j, j + 128),
+      y = b.getChannelData(1).subarray(j, j + 128);
+    chain.process(x, y, x, y);
+  }
+  for (const c of [0, 1])
+    assert.deepEqual(b.getChannelData(c), a.getChannelData(c));
+});
+test("live limiter catches intersample overs at all detector rates", () => {
+  for (const tpFactor of [4, 8, 16]) {
+    const b = signal(
+      (i) => 1.15 * Math.sin(Math.PI * (0.25 + 0.5 * i)),
+      48000,
+      0.1,
+    );
+    const limit = liveLimit(
+      48000,
+      { tpFactor, tpLook: 3, tpRelease: 80, tpCeiling: -2 },
+      kernel,
+    );
+    limit(b.getChannelData(0), b.getChannelData(1));
+    assert.ok(Math.max(...b.getChannelData(0)) < 0.59);
+  }
+});
+test("quality checks identify clipped peaks and short phase cancellation", () => {
+  const b = signal(
+    (i, c) =>
+      Math.min(0.9, 1.4 * Math.sin(i * 0.1)) * (c && i > 19200 ? -1 : 1),
+  );
+  assert.match(
+    scanQuality(b),
+    /Distortion risk.*Mono cancellation risk at 0.40/,
+  );
+  assert.match(scanQuality(sine(440)), /No clipping or phase flags/);
+});

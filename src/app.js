@@ -1,3 +1,4 @@
+import { qualityText, scanQuality } from "./monitor.js";
 import { bankUI, monitor, drawBank, setBankRender } from "./bank.js";
 import { names as bandNames, edges } from "./six.js";
 import { dial, showReduction } from "./hardware.js";
@@ -23,7 +24,8 @@ const prior = new WeakMap();
 import { cleanDefaults, frequencies, fingerprint, fit } from "./reference.js";
 import { styles, measure } from "./mastering.js";
 import { masterBus, masterDefaults } from "./audio.js";
-let bypass = false,
+let playId = 0,
+  bypass = false,
   revision = 0;
 if (window.StudioAndroid) document.querySelector("nav a")?.remove();
 import { defaults, strip, render, encode, tune } from "./audio.js";
@@ -102,6 +104,8 @@ function play() {
   if (playing) stop();
   if (offset >= length()) offset = 0;
   origin = c.currentTime - offset;
+  playId++;
+  $("liveCheck").textContent = "";
   playing = true;
   $("play").textContent = "Ⅱ Pause";
   for (const t of tracks) {
@@ -742,8 +746,8 @@ function syncRack() {
 function syncPlayback() {
   sendRack?.(
     bypass
-      ? { ...master, rackBypass: true, multi: false }
-      : { ...master, ...monitor },
+      ? { ...masterDefaults(), rackBypass: true, playId }
+      : { ...master, ...monitor, playId },
   );
 }
 function initRack() {
@@ -814,6 +818,8 @@ function initRack() {
   const meter = (values) => {
     if (playing) {
       meterRack(values);
+      if (values[10])
+        $("liveCheck").textContent = "Live · " + qualityText(values[10]);
       if (master.multi && !bypass) showReduction(values.slice(4), true);
     }
   };
@@ -826,6 +832,10 @@ function initRack() {
 }
 initRack();
 
+$("openEQ").onclick = () => {
+  $("matchEq").open = true;
+  $("matchEq").scrollIntoView({ block: "center" });
+};
 const finalKeys = [
   "linearEQ",
   "tpFactor",
@@ -969,6 +979,7 @@ function refreshMaster() {
   update();
 }
 function invalidate() {
+  $("masterCheck").textContent = "";
   setBankRender(null);
   $("processReport").textContent = "";
   renderMeters = null;
@@ -1143,6 +1154,7 @@ $("halt").onclick = () => {
   offset = 0;
 };
 function rendered(buffer) {
+  $("masterCheck").textContent = "Master · " + scanQuality(buffer);
   setBankRender(buffer);
   $("processReport").textContent = [
     buffer.tpReduction != null
@@ -1182,6 +1194,7 @@ async function inspectSource() {
     ? tracks[0].name
     : "Project mix · " + $("project").textContent;
   $("useProject").classList.toggle("active", !projectBackup);
+  $("sourceCheck").textContent = "";
   $("sourceStats").textContent = "";
   $("advice").textContent = "Measuring source…";
   previewAudio("original", null);
@@ -1190,6 +1203,7 @@ async function inspectSource() {
       throw Error("Upload a track or add audio to your arrangement.");
     const audio = await render(tracks, masterDefaults(), length());
     if (id !== sourceId) return;
+    $("sourceCheck").textContent = "Source · " + scanQuality(audio);
     sourceProfile = fingerprint(audio);
     recommend();
     previewAudio("original", audio);

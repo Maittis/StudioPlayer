@@ -1,3 +1,7 @@
+import { monitorChain, liveLimit, qualityMeter } from "./monitor.js";
+import { kernel } from "./delivery.js";
+import { toneFactory, findPeaks } from "./finishing.js";
+import { transform } from "./reference.js";
 import { six } from "./six.js";
 // The same stereo DSP runs in the playback worklet and on offline PCM.
 export const plugins = [
@@ -180,25 +184,8 @@ export function processMaster(buffer, master) {
   dsp.process(l, r, l, r);
   return dsp.read();
 }
-function chain(rate, makeRack, makeBands) {
-  const rack = makeRack(rate),
-    bank = makeBands(rate);
-  return {
-    configure(s) {
-      bank.configure(s);
-      rack.configure(s);
-    },
-    process(l, r, L, R) {
-      bank.process(l, r, L, R);
-      rack.process(L, R, L, R);
-    },
-    read() {
-      return rack.read().concat(bank.read());
-    },
-  };
-}
 export async function liveRack(context, input, output, master, onMeter) {
-  const code = `const createDSP=rate=>(${chain.toString()})(rate,${createProcessor.toString()},${six.toString()});
+  const code = `const createDSP=rate=>(${monitorChain.toString()})(rate,${[createProcessor, six, toneFactory, liveLimit, kernel, transform, findPeaks, qualityMeter].map((fn) => fn.toString()).join(",")});
  class StudioRack extends AudioWorkletProcessor{
  constructor(options){
  super();this.dsp=createDSP(sampleRate);this.dsp.configure(options.processorOptions);this.frames=0
@@ -234,7 +221,17 @@ export async function liveRack(context, input, output, master, onMeter) {
 // Legacy WebViews may only expose ScriptProcessorNode.
 export function legacyRack(context, input, output, master, onMeter) {
   const node = context.createScriptProcessor(1024, 2, 2),
-    dsp = chain(context.sampleRate, createProcessor, six);
+    dsp = monitorChain(
+      context.sampleRate,
+      createProcessor,
+      six,
+      toneFactory,
+      liveLimit,
+      kernel,
+      transform,
+      findPeaks,
+      qualityMeter,
+    );
   dsp.configure(master);
   let ticks = 0;
   node.onaudioprocess = ({ inputBuffer: a, outputBuffer: b }) => {

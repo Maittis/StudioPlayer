@@ -1,6 +1,6 @@
 import { names, splits, six, edges } from "./six.js";
 import { spectrum } from "./reference.js";
-const db = (x) => 10 ** (x / 20);
+
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export const stages = [
   [
@@ -87,50 +87,74 @@ export function finishingDefaults() {
   names.forEach((_, i) => (settings["bypassBand" + i] = false));
   return settings;
 }
-// Constant-peak bandpass. Adding a scaled band to dry leaves other frequencies intact.
-function bandpass(rate, hz, q) {
-  const w = 2 * Math.PI * Math.min(hz / rate, 0.46),
-    alpha = Math.sin(w) / (2 * q);
-  const b = alpha / (1 + alpha),
-    a1 = (-2 * Math.cos(w)) / (1 + alpha),
-    a2 = (1 - alpha) / (1 + alpha);
-  let z1 = 0,
-    z2 = 0;
-  return (x) => {
-    const y = b * x + z1;
-    z1 = z2 - a1 * y;
-    z2 = -b * x - a2 * y;
-    return y;
-  };
-}
-function compressor(rate, threshold, ratio, depth, attack, release) {
-  const a = 1 - Math.exp(-1000 / (rate * attack)),
-    r = 1 - Math.exp(-1000 / (rate * release)),
-    floor = db(-depth),
-    limit = db(threshold);
-  let envelope = 0;
-  return (l, right) => {
-    const peak = Math.max(Math.abs(l), Math.abs(right));
-    envelope += (peak - envelope) * (peak > envelope ? a : r);
-    return envelope <= limit
-      ? 1
-      : Math.max(floor, (envelope / limit) ** (1 / ratio - 1));
-  };
-}
-function reduceBand(buffer, hz, q, threshold, depth) {
-  const rate = buffer.sampleRate,
-    l = buffer.getChannelData(0),
-    r = buffer.getChannelData(1);
-  const left = bandpass(rate, hz, q),
-    right = bandpass(rate, hz, q),
-    gain = compressor(rate, threshold, 4, depth, 4, 110);
-  for (let i = 0; i < l.length; i++) {
-    const x = left(l[i]),
-      y = right(r[i]),
-      change = gain(x, y) - 1;
-    l[i] += x * change;
-    r[i] += y * change;
+export function toneFactory(rate) {
+  const db = (x) => 10 ** (x / 20);
+  // Constant-peak bandpass. Adding a scaled band to dry leaves other frequencies intact.
+  function bandpass(rate, hz, q) {
+    const w = 2 * Math.PI * Math.min(hz / rate, 0.46),
+      alpha = Math.sin(w) / (2 * q);
+    const b = alpha / (1 + alpha),
+      a1 = (-2 * Math.cos(w)) / (1 + alpha),
+      a2 = (1 - alpha) / (1 + alpha);
+    let z1 = 0,
+      z2 = 0;
+    return (x) => {
+      const y = b * x + z1;
+      z1 = z2 - a1 * y;
+      z2 = -b * x - a2 * y;
+      return y;
+    };
   }
+  function compressor(rate, threshold, ratio, depth, attack, release) {
+    const a = 1 - Math.exp(-1000 / (rate * attack)),
+      r = 1 - Math.exp(-1000 / (rate * release)),
+      floor = db(-depth),
+      limit = db(threshold);
+    let envelope = 0;
+    return (l, right) => {
+      const peak = Math.max(Math.abs(l), Math.abs(right));
+      envelope += (peak - envelope) * (peak > envelope ? a : r);
+      return envelope <= limit
+        ? 1
+        : Math.max(floor, (envelope / limit) ** (1 / ratio - 1));
+    };
+  }
+  function reduceBand(hz, q, threshold, depth) {
+    const left = bandpass(rate, hz, q),
+      right = bandpass(rate, hz, q),
+      gain = compressor(rate, threshold, 4, depth, 4, 110);
+    return (l, r) => {
+      for (let i = 0; i < l.length; i++) {
+        const x = left(l[i]),
+          y = right(r[i]),
+          change = gain(x, y) - 1;
+        l[i] += x * change;
+        r[i] += y * change;
+      }
+    };
+  }
+  function midSide(s) {
+    const filters = [0, 1].map((i) =>
+      [120, 2500, 9000].map((hz, j) => {
+        const filter = bandpass(rate, hz, 1),
+          scale = db(s["ms" + i + j]) - 1;
+        return (x) => x + scale * filter(x);
+      }),
+    );
+    return (l, r) => {
+      for (let i = 0; i < l.length; i++) {
+        let mid = (l[i] + r[i]) * 0.5,
+          side = (l[i] - r[i]) * 0.5;
+        for (let j = 0; j < 3; j++) {
+          mid = filters[0][j](mid);
+          side = filters[1][j](side);
+        }
+        l[i] = mid + side;
+        r[i] = mid - side;
+      }
+    };
+  }
+  return { reduceBand, midSide };
 }
 function multiband(buffer, s) {
   const dsp = six(buffer.sampleRate),
@@ -156,34 +180,16 @@ function multiband(buffer, s) {
     );
   }
 }
-function midSide(buffer, s) {
-  const l = buffer.getChannelData(0),
-    r = buffer.getChannelData(1);
-  const filters = [0, 1].map((i) =>
-    [120, 2500, 9000].map((hz, j) => {
-      const filter = bandpass(buffer.sampleRate, hz, 1),
-        scale = db(s["ms" + i + j]) - 1;
-      return (x) => x + scale * filter(x);
-    }),
-  );
-  for (let i = 0; i < l.length; i++) {
-    let mid = (l[i] + r[i]) * 0.5,
-      side = (l[i] - r[i]) * 0.5;
-    for (let j = 0; j < 3; j++) {
-      mid = filters[0][j](mid);
-      side = filters[1][j](side);
-    }
-    l[i] = mid + side;
-    r[i] = mid - side;
-  }
-}
 export function resonances(buffer, minimum) {
-  const bins = new Float64Array(2048),
-    peaks = [];
+  const bins = new Float64Array(2048);
   spectrum(buffer, [], bins);
-  const largest = Math.max(...bins);
+  return findPeaks(bins, buffer.sampleRate, minimum);
+}
+export function findPeaks(bins, rate, minimum) {
+  const peaks = [],
+    largest = Math.max(...bins);
   for (let i = 10; i < bins.length - 10; i++) {
-    const hz = (i * buffer.sampleRate) / 4096;
+    const hz = (i * rate) / 4096;
     if (
       hz < 160 ||
       hz > 15000 ||
@@ -207,13 +213,15 @@ export function resonances(buffer, minimum) {
   return result;
 }
 export function finish(buffer, s) {
-  if (s.msEq) midSide(buffer, s);
+  const { midSide, reduceBand } = toneFactory(buffer.sampleRate),
+    l = buffer.getChannelData(0),
+    r = buffer.getChannelData(1);
+  if (s.msEq) midSide(s)(l, r);
   if (s.multi) multiband(buffer, s);
-  if (s.dynamic) reduceBand(buffer, s.dynHz, s.dynQ, s.dynThreshold, s.dynMax);
+  if (s.dynamic) reduceBand(s.dynHz, s.dynQ, s.dynThreshold, s.dynMax)(l, r);
   if (s.resonance) {
     buffer.resonances = resonances(buffer, s.prominence);
-    for (const hz of buffer.resonances)
-      reduceBand(buffer, hz, 9, -38, s.resMax);
+    for (const hz of buffer.resonances) reduceBand(hz, 9, -38, s.resMax)(l, r);
   }
 }
 export function suggest(profile) {

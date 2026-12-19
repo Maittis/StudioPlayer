@@ -175,14 +175,15 @@
         </section>
         <section id="finishPanel">
           <h2>
-            Final processing <span>LIVE MULTIBAND · RENDER &amp; EXPORT</span>
+            Final processing <span>LIVE MONITOR · RENDER &amp; EXPORT</span>
           </h2>
           <p>
             Use Master full song to hear these settings in the mastered player.
-            Play live monitors the six-band compressor and plug-in rack. Drag
-            knobs up or right to increase, hold Shift for fine adjustments or
-            use arrow keys. Needles follow live and mastered playback. Stopped
-            meters show rendered peaks.
+            Play live monitors the full chain. Live resonance detection adapts
+            every 250 ms. Render to check whole-song resonance cuts and final
+            peak correction. Drag knobs up or right to increase, hold Shift for
+            fine adjustments or use arrow keys. Needles follow live and mastered
+            playback. Stopped meters show rendered peaks.
           </p>
           <div class="masterRow">
             <label
@@ -215,6 +216,13 @@
               >Release ms
               <input type="number" min="10" max="500" id="tpRelease"
             /></label>
+          </div>
+          <button id="openEQ">Adjust 10-band EQ</button>
+          <div id="safety">
+            <strong>Distortion &amp; phase checks</strong>
+            <div id="sourceCheck"></div>
+            <div id="liveCheck"></div>
+            <div id="masterCheck"></div>
           </div>
           <div id="proTools"></div>
           <div class="masterRow">
