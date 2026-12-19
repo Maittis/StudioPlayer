@@ -243,6 +243,45 @@
             <h3>Mastered track</h3>
             <p id="renderInfo">Render a master to compare and download.</p>
             <audio hidden id="result" controls></audio>
+            <details class="rack" id="blindBox">
+              <summary>Blind A/B · compare another master</summary>
+              <p>
+                Render your master, then choose a time-aligned WAV of the same
+                mix from Ozone, FabFilter or another chain. Compare one at a
+                time. Audio stays on this device.
+              </p>
+              <input
+                id="challenger"
+                aria-label="External master"
+                type="file"
+                accept="audio/*,.wav"
+                disabled
+              />
+              <div id="blindControls" hidden>
+                <div class="masterRow">
+                  <button id="hearA">Play A</button
+                  ><button id="hearB">Play B</button
+                  ><button id="stopBlind" disabled>Pause A/B</button>
+                  <output id="blindTime">0 s</output>
+                </div>
+                <input
+                  id="blindSeek"
+                  type="range"
+                  step=".01"
+                  min="0"
+                  max="1"
+                  value="0"
+                  aria-label="Blind test position"
+                />
+                <div class="masterRow">
+                  <button id="revealBlind" disabled>Reveal A/B</button
+                  ><button id="shuffleBlind">Randomize again</button>
+                </div>
+              </div>
+              <p id="blindReport" role="status">
+                Render your Studio Player master first.
+              </p>
+            </details>
             <div id="monitorBox">
               <h3>Listening comparison</h3>
               <div class="masterRow">

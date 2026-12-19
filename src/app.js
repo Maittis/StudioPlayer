@@ -1,3 +1,4 @@
+import { blindTest } from "./blind.js";
 import { qualityText, scanQuality } from "./monitor.js";
 import { bankUI, monitor, drawBank, setBankRender } from "./bank.js";
 import { names as bandNames, edges } from "./six.js";
@@ -980,7 +981,6 @@ function refreshMaster() {
 }
 function invalidate() {
   $("masterCheck").textContent = "";
-  setBankRender(null);
   $("processReport").textContent = "";
   renderMeters = null;
   meterRack(null);
@@ -1145,9 +1145,25 @@ $("noMeasures").onclick = () => {
   selectedRows.clear();
   table();
 };
-const audition = createAudition(stop);
-const previewAudio = audition.set,
-  listenOff = audition.stop;
+const audition = createAudition(() => {
+  blind.pause();
+  stop();
+});
+const blind = blindTest(c, decode, () => {
+  audition.stop();
+  stop();
+});
+const previewAudio = (id, buffer) => {
+    if (id === "result") {
+      blind.set(buffer);
+      if (!buffer) setBankRender(null);
+    }
+    audition.set(id, buffer);
+  },
+  listenOff = () => {
+    blind.pause();
+    audition.stop();
+  };
 $("halt").onclick = () => {
   listenOff();
   stop();

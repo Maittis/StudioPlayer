@@ -1238,3 +1238,25 @@ dialog {
 #finishPanel .masterRow {
   margin-bottom: 12px;
 }
+#blindBox {
+  margin: 18px 0;
+  padding: 14px;
+  border: 1px solid #393d49;
+  border-radius: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#blindBox input {
+  max-width: 100%;
+}
+#blindBox summary {
+  cursor: pointer;
+  color: #75e9c6;
+}
+#blindBox .masterRow {
+  margin: 15px 0;
+}
+#lab #blindBox button[aria-pressed="true"] {
+  background: var(--green);
+  color: #10141b;
+}

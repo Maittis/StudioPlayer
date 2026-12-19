@@ -199,6 +199,24 @@ try {
     document.querySelector("#processReport").textContent.includes("Resonances"),
   );
   assert.match(await page.textContent("#masterCheck"), /correlation/);
+  await page.click("#blindBox summary");
+  await page.setInputFiles("#challenger", {
+    name: "Test alternate.wav",
+    mimeType: "audio/wav",
+    buffer: wave,
+  });
+  await page.click("#hearA");
+  await page.waitForFunction(
+    () => +document.querySelector("#blindSeek").value > 0.25,
+  );
+  assert.ok(await page.isDisabled("#revealBlind"));
+  await page.click("#hearB");
+  await page.click("#stopBlind");
+  await page.click("#revealBlind");
+  assert.match(await page.textContent("#blindReport"), /Test alternate.wav/);
+  assert.match(await page.textContent("#blindReport"), /Studio Player/);
+  await page.click("#shuffleBlind");
+  assert.ok(await page.isDisabled("#revealBlind"));
   await page.click("#encodePreview");
   await page.waitForSelector("#codec[src]");
   await page.click("#hear-codec");
