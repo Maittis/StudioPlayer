@@ -709,3 +709,19 @@ footer {
     grid-template-columns: 1fr;
   }
 }
+#openRack {
+  color: var(--green);
+  border: 1px solid currentColor;
+  background: #152c29;
+}
+#rackPanel {
+  scroll-margin-top: 96px;
+}
+#rackPanel:focus {
+  outline: 2px solid var(--green);
+}
+@media (max-width: 1100px) {
+  #rackPanel {
+    scroll-margin-top: 10px;
+  }
+}

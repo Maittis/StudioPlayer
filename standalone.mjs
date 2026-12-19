@@ -1,0 +1,24 @@
+import fs from "node:fs";
+let html = fs
+  .readFileSync("dist/index.html", "utf8")
+  .replace(
+    /<script[^>]*src="([^"]+)"[^>]*><\/script>/,
+    (_, url) =>
+      '<script type="module">' +
+      fs
+        .readFileSync("dist" + url, "utf8")
+        .replaceAll("</script>", "<\\/script>") +
+      "</script>",
+  )
+  .replace(
+    /<link[^>]*href="([^"]+.css)"[^>]*>/,
+    (_, url) =>
+      "<style>" +
+      fs.readFileSync("dist" + url, "utf8") +
+      "nav a{display:none}</style>",
+  );
+fs.writeFileSync("build/StudioPlayer.html", html);
+fs.writeFileSync(
+  "build/StudioPlayer-Mastering-Plugins.html",
+  html.replace("<body>", "<body data-open-rack>"),
+);

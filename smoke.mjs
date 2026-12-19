@@ -22,7 +22,8 @@ try {
   });
   page.on("dialog", (d) => d.accept());
   await page.goto(server.resolvedUrls.local[0]);
-  await page.click("#jump");
+  await page.click("#openRack");
+  assert.equal(await page.locator("#rackGrid article:visible").count(), 4);
   for (const key of ["bassComp", "deEss", "punch", "limit"])
     await page.click("#enable-" + key);
   await page.locator("#plug-driveDb").fill("9");

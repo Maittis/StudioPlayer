@@ -1437,3 +1437,14 @@ selected = tracks[0];
 draw();
 grid();
 frame();
+
+function openRack() {
+  if ($("lab").hidden) switchView("jump");
+  if ($("lab").hidden) return;
+  const rack = $("rackPanel");
+  rack.focus({ preventScroll: true });
+  rack.scrollIntoView({ block: "start" });
+}
+$("openRack").onclick = openRack;
+if (location.hash === "#plugins" || document.body.hasAttribute("data-open-rack"))
+  requestAnimationFrame(openRack);

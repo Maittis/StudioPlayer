@@ -10,6 +10,9 @@
     <header>
       <strong><i>ı▮ı</i> Studio Player <small>PRO</small></strong>
       <nav>
+        <button id="openRack" aria-controls="rackPanel">
+          Mastering plug-ins
+        </button>
         <button id="fresh">New</button><button id="save">Save</button
         ><label>Open<input id="open" type="file" accept=".studio" /></label
         ><a href="/downloads/">Downloads</a
@@ -136,7 +139,7 @@
             device.</span
           >
         </section>
-        <section id="rackPanel">
+        <section id="rackPanel" tabindex="-1">
           <h2>
             Mastering plug-ins <span id="rackCount"></span
             ><button id="rackBypass">Bypass rack</button
