@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Studio Player Pro</title>
+    <script type="module" crossorigin src="./assets/index-DfiBpdtH.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-OXAutIVw.css">
+  </head>
+  <body>
+    <header>
+      <strong><i>ı▮ı</i> Studio Player <small>PRO</small></strong>
+      <nav>
+        <button id="openRack" aria-controls="rackPanel">
+          Mastering plug-ins
+        </button>
+        <button id="fresh">New</button><button id="save">Save</button
+        ><label>Open<input id="open" type="file" accept=".studio" /></label
+        ><a href="./downloads/">Downloads</a
+        ><button class="green" id="exportBtn">Export ↗</button>
+      </nav>
+    </header>
+    <main>
+      <section class="transport">
+        <div id="tabs">
+          <button id="arrange" class="active">▣　Arrange</button
+          ><button id="mixer">☷　Mixer</button
+          ><button id="jump">✧　Master</button>
+        </div>
+        <b id="project">Night drive</b>
+        <div>
+          <button id="home" title="Rewind">|◀</button
+          ><button id="play" class="green">▶ Play</button
+          ><select aria-label="Requested input channels" id="inputs">
+            <option value="1">Mono</option>
+            <option value="2">2 inputs</option>
+            <option value="4">4 inputs</option>
+            <option value="8">8 inputs</option></select
+          ><button id="record">● Record</button
+          ><button id="loop">↻ Loop</button>
+        </div>
+        <button id="halt" title="Stop">■</button
+        ><output id="time">00:00.00</output
+        ><span
+          ><input type="number" id="tempo" min="50" max="220" value="112" />
+          BPM</span
+        >
+      </section>
+      <div class="layout">
+        <div class="left">
+          <section>
+            <h2>
+              Arrangement <span id="count"></span
+              ><label
+                >＋ Import audio<input
+                  type="file"
+                  multiple
+                  accept="audio/*"
+                  id="importAudio"
+              /></label>
+            </h2>
+            <div class="lane">
+              <div class="caption">SECONDS</div>
+              <div id="ruler"></div>
+            </div>
+            <div id="lanes"></div>
+          </section>
+          <section>
+            <h2>
+              Beat maker <span>16 STEPS</span><button id="clear">Clear</button
+              ><button id="addBeat">＋ Add 4 bars</button>
+            </h2>
+            <div id="grid"></div>
+            <div class="keys">
+              <button id="midi">Connect MIDI</button
+              ><button id="take">Capture notes</button>
+              <div id="piano"></div>
+            </div>
+          </section>
+        </div>
+        <aside>
+          <section>
+            <h2>Live analysis <span id="peak">−∞ dBFS</span></h2>
+            <canvas id="scope" width="480" height="130"></canvas>
+            <div class="scale">40 Hz <span>1 kHz</span> 16 kHz</div>
+            <meter min="-60" max="0" value="-60" id="level"></meter>
+          </section>
+          <section>
+            <h2 id="selected"></h2>
+            <div id="controls"></div>
+            <button id="tuneBtn">Tune mono · chromatic</button
+            ><button id="remove">Delete</button>
+            <div class="rack">
+              <h3>Erase frequency range</h3>
+              <p>
+                Selected track only. This removes musical content in the range
+                too. Undo before closing the project.
+              </p>
+              <div class="masterRow">
+                <label
+                  >From Hz
+                  <input
+                    required
+                    type="number"
+                    id="lower"
+                    min="0"
+                    max="20000"
+                    value="0"
+                /></label>
+                <label
+                  >To Hz
+                  <input
+                    required
+                    type="number"
+                    id="upper"
+                    min="1"
+                    max="22050"
+                    value="30"
+                /></label>
+                <button id="erase">Erase band</button
+                ><button id="restore">Undo erase</button>
+              </div>
+            </div>
+          </section>
+        </aside>
+      </div>
+      <div id="mixView" hidden>
+        <h1>Mixer</h1>
+        <div id="strips"></div>
+      </div>
+      <div id="lab" hidden>
+        <h1>Mastering studio</h1>
+        <section id="drop">
+          <label class="green"
+            >Upload track<input type="file" accept="audio/*" id="upload"
+          /></label>
+          <button id="useProject">Project mix</button><b id="sourceName"></b
+          ><span
+            >Drop a song here or choose Upload track. Audio stays on this
+            device.</span
+          >
+        </section>
+        <section id="coach">
+          <h2>Mastering assistant</h2>
+          <strong id="coachName"></strong>
+          <p>
+            Review possible issues in the original. Select a time to hear the
+            passage. Sustained patterns guide the corrections.
+          </p>
+          <div class="masterRow" id="review"></div>
+          <details>
+            <summary>Why these settings?</summary>
+            <p id="reason"></p>
+          </details>
+          <button class="green" disabled id="fixMix">
+            Correct &amp; master
+          </button>
+          <span id="fixStatus" role="status"></span>
+        </section>
+        <section id="analysisPanel">
+          <h2>Parametric EQ &amp; stereo field</h2>
+          <p>
+            Drag numbered bands to set frequency and gain. Higher Q narrows the
+            band. The five bells work alongside the reference EQ.
+          </p>
+          <div id="plots">
+            <div>
+              <canvas id="curve" aria-label="EQ and spectrum"></canvas>
+              <div class="traceKey">
+                EQ ±12 dB <span>Original</span> <span>Master</span> · Spectra
+                normalized to peak, 60 dB range
+              </div>
+            </div>
+            <div>
+              <canvas
+                id="phasePlot"
+                aria-label="Mid and side vectorscope"
+              ></canvas
+              ><output id="stereoRead"></output>
+            </div>
+          </div>
+          <div class="masterRow">
+            <select id="bandChoice" aria-label="EQ band"></select>
+            <label
+              >Hz <input type="number" id="freq" min="20" max="20000"
+            /></label>
+            <label
+              >Gain dB
+              <input type="number" id="gain" min="-12" max="12" step=".1"
+            /></label>
+            <label
+              >Q <input type="number" id="quality" min=".2" max="16" step=".1"
+            /></label>
+            <button id="flatBells">Reset five bands</button>
+          </div>
+        </section>
+        <section id="profilePanel">
+          <h2>Adaptive mastering presets</h2>
+          <p>
+            Choose a profile to preview its settings for this mix. Applying it
+            replaces the master chain and keeps your frequency cleanup.
+          </p>
+          <div id="profiles"></div>
+          <div class="masterRow">
+            <label
+              ><input type="checkbox" id="recordedLevel" /> Use measured
+              reference loudness</label
+            ><button class="green" id="runProfile" disabled>
+              Apply &amp; render
+            </button>
+          </div>
+          <p id="profilePlan" role="status"></p>
+        </section>
+        <section id="rackPanel" tabindex="-1">
+          <h2>
+            Mastering plug-ins <span id="rackCount"></span
+            ><button id="rackBypass">Bypass rack</button
+            ><button id="rackReset">Reset rack</button>
+          </h2>
+          <div
+            id="presetButtons"
+            role="group"
+            aria-label="Mastering presets"
+          ></div>
+          <div id="presetBar">
+            <div>
+              <label for="rackPreset">Rack preset</label>
+              <select id="rackPreset">
+                <option value="" disabled selected>Choose a rack preset</option>
+              </select>
+            </div>
+            <p id="rackNote" aria-live="polite"></p>
+            <button
+              id="rackStore"
+              title="Remember the current rack for comparison"
+            >
+              Capture rack
+            </button>
+            <button id="rackSwap" disabled>Swap racks</button>
+          </div>
+          <div id="rackGrid"></div>
+          <p>
+            Moving a slider enables its plug-in. Meters show live gain reduction
+            during playback or the largest change after rendering. The transient
+            meter shows change in either direction.
+          </p>
+        </section>
+        <section id="signature">
+          <h2>Signature processors</h2>
+          <p>
+            Switch on a module to hear it live. Color stages run before the
+            plug-in rack. The limiter shares its settings with Final processing.
+          </p>
+          <div id="colors"></div>
+        </section>
+        <section id="finishPanel">
+          <h2>
+            Final processing <span>LIVE MONITOR · RENDER &amp; EXPORT</span>
+          </h2>
+          <p>
+            Use Master full song to hear these settings in the mastered player.
+            Play live monitors the full chain. Live resonance detection adapts
+            every 250 ms. Render to check whole-song resonance cuts and final
+            peak correction. Drag knobs up or right to increase, hold Shift for
+            fine adjustments or use arrow keys. Needles follow live and mastered
+            playback. Stopped meters show rendered peaks.
+          </p>
+          <div class="masterRow">
+            <label
+              ><input type="checkbox" id="tpEnabled" /> True peak limiter</label
+            ><label
+              >Peak detection
+              <select id="tpFactor">
+                <option value="4">4×</option>
+                <option value="8">8×</option>
+                <option value="16">16×</option>
+              </select></label
+            ><label
+              >Saturation &amp; clip
+              <select id="shapeFactor">
+                <option value="1">1×</option>
+                <option value="2">2×</option>
+                <option value="4">4×</option>
+              </select></label
+            ><label
+              ><input type="checkbox" id="linearEQ" /> Linear-phase EQ · 10
+              bands</label
+            ><label
+              >Ceiling dBTP
+              <input id="tpCeiling" type="number" min="-12" max="0" step=".1"
+            /></label>
+            <label
+              >Lookahead ms <input type="number" min="1" max="20" id="tpLook"
+            /></label>
+            <label
+              >Release ms
+              <input type="number" min="10" max="500" id="tpRelease"
+            /></label>
+          </div>
+          <button id="openEQ">Adjust 10-band EQ</button>
+          <div id="safety">
+            <strong>Distortion &amp; phase checks</strong>
+            <div id="sourceCheck"></div>
+            <div id="liveCheck"></div>
+            <div id="masterCheck"></div>
+          </div>
+          <div id="proTools"></div>
+          <div class="masterRow">
+            <button id="adaptive" disabled>Apply source suggestions</button
+            ><button class="green" id="renderPro">Render master</button>
+          </div>
+          <p id="recommendation"></p>
+          <p id="processReport" role="status"></p>
+        </section>
+        <div class="desk">
+          <section>
+            <h2>Source analysis</h2>
+            <p>Estimated integrated loudness and sample peak</p>
+            <strong id="sourceStats"></strong>
+            <p id="advice" role="status"></p>
+            <h3>Original audio</h3>
+            <audio id="original" controls></audio>
+            <h3>Mastered track</h3>
+            <p id="renderInfo">Render a master to compare and download.</p>
+            <audio hidden id="result" controls></audio>
+            <details class="rack" id="blindBox">
+              <summary>Blind A/B · compare another master</summary>
+              <p>
+                Render your master, then choose a time-aligned WAV of the same
+                mix from Ozone, FabFilter or another chain. Compare one at a
+                time. Audio stays on this device.
+              </p>
+              <input
+                id="challenger"
+                aria-label="External master"
+                type="file"
+                accept="audio/*,.wav"
+                disabled
+              />
+              <div id="blindControls" hidden>
+                <div class="masterRow">
+                  <button id="hearA">Play A</button
+                  ><button id="hearB">Play B</button
+                  ><button id="stopBlind" disabled>Pause A/B</button>
+                  <output id="blindTime">0 s</output>
+                </div>
+                <input
+                  id="blindSeek"
+                  type="range"
+                  step=".01"
+                  min="0"
+                  max="1"
+                  value="0"
+                  aria-label="Blind test position"
+                />
+                <div class="masterRow">
+                  <button id="revealBlind" disabled>Reveal A/B</button
+                  ><button id="shuffleBlind">Randomize again</button>
+                </div>
+              </div>
+              <p id="blindReport" role="status">
+                Render your Studio Player master first.
+              </p>
+            </details>
+            <div id="monitorBox">
+              <h3>Listening comparison</h3>
+              <div class="masterRow">
+                <label
+                  ><input type="checkbox" id="matchLevel" checked /> Match
+                  listening levels</label
+                ><button id="encodePreview" disabled>
+                  Preview MP3 · 192 kbps
+                </button>
+              </div>
+              <div id="auditionTabs" class="masterRow"></div>
+              <audio
+                hidden
+                id="refAudio"
+                aria-label="Reference player"
+                controls
+              ></audio>
+              <audio hidden id="codec" aria-label="MP3 player" controls></audio>
+              <p id="codecReport"></p>
+              <p id="meterTitle"></p>
+              <div class="loudGrid">
+                <div>Integrated LUFS<strong id="intMeter">—</strong></div>
+                <div>400 ms LUFS<strong id="momMeter">—</strong></div>
+                <div>3 sec LUFS<strong id="shortMeter">—</strong></div>
+                <div>Range LU<strong id="rangeMeter">—</strong></div>
+                <div>Peak dBTP<strong id="tpMeter">—</strong></div>
+              </div>
+              <p>
+                Measurements precede monitor gain. Switch players to compare at
+                the same elapsed time. Short clips may lack range data.
+              </p>
+            </div>
+            <div class="masterRow">
+              <button id="compare" aria-pressed="false">Bypass</button
+              ><button id="finishMaster" class="green">Export master ↗</button>
+            </div>
+            <hr />
+            <h3>Low end &amp; vocal focus</h3>
+            <select id="focusMode" aria-label="Focus mode">
+              <option value="center">Center presence · stereo mix</option>
+              <option value="stereo">Full stereo presence</option>
+            </select>
+            <p>
+              Focus adjusts presence near 2.35 kHz. Center mode also affects
+              centered instruments and cannot isolate vocals.
+            </p>
+            <div id="focusControls"></div>
+            <label
+              >Notch frequency (Hz)
+              <input type="number" id="notchHz" min="20" max="20000" value="60"
+            /></label>
+            <p>Use a narrow cut for hum or ringing. Depth 0 bypasses it.</p>
+            <div class="rack">
+              <h2>
+                Frequency cleanup <span>POST-EQ</span
+                ><button id="flat">Clear cuts</button>
+              </h2>
+              <div class="masterRow">
+                <button id="sub">Cut rumble · 30 Hz</button
+                ><button id="box">Reduce mud · 300 Hz</button
+                ><button id="hum50">50 Hz hum</button
+                ><button id="hum60">60 Hz hum</button>
+              </div>
+              <div id="clean"></div>
+              <p>
+                Rumble rolls off at 48 dB/octave. Set it to zero to disable. Mud
+                depth is attenuation in dB.
+              </p>
+              <h3>Reject a frequency</h3>
+              <div class="masterRow">
+                <label
+                  >Center Hz
+                  <input
+                    id="hz"
+                    type="number"
+                    min="20"
+                    max="20000"
+                    step="0.1"
+                    value="250"
+                /></label>
+                <label
+                  >Width Hz
+                  <input
+                    id="span"
+                    type="number"
+                    min="1"
+                    max="10000"
+                    step="0.1"
+                    value="60"
+                /></label>
+                <button id="reject">Add deep notch</button>
+              </div>
+              <p>
+                Up to six cuts. The center is rejected most strongly. Wider cuts
+                also remove nearby musical content.
+              </p>
+              <div class="masterRow" id="cuts"></div>
+            </div>
+
+            <hr />
+            <h3>Master analysis</h3>
+            <div id="meters">
+              <div>Integrated LUFS<strong id="lufs">—</strong></div>
+              <div>Peak dBFS<strong id="maxPeak">—</strong></div>
+              <div>RMS dBFS<strong id="rms">—</strong></div>
+              <div>Correlation<strong id="correlation">—</strong></div>
+            </div>
+            <div class="masterRow">
+              <button id="analyze">Analyze mix</button>
+              <select id="target" aria-label="Loudness target">
+                <option value="-23">−23 LUFS · Broadcast</option>
+                <option value="-16">−16 LUFS · Podcast</option>
+                <option selected value="-14">−14 LUFS · Streaming</option>
+                <option value="-11">−11 LUFS · Loud</option>
+                <option value="-9">−9 LUFS · Club</option>
+              </select>
+              <button id="normalize" class="green">Master to target</button>
+            </div>
+            <p id="report" role="status">
+              Analyze the full mix to measure loudness and stereo balance.
+            </p>
+          </section>
+          <section>
+            <h2>Mastering assistant</h2>
+            <p>
+              Settings update as you type. Try “Boost bass 4 dB, cut 440 Hz by 2
+              dB, widen stereo, target −12 LUFS”.
+            </p>
+            <div id="recipes" class="masterRow"></div>
+            <form>
+              <textarea
+                id="prompt"
+                aria-label="Mastering prompt"
+                rows="3"
+                placeholder="Describe your master"
+              ></textarea>
+              <p id="summary"></p>
+              <div class="masterRow">
+                <button type="button" id="restorePrompt">Reset to prompt</button
+                ><button class="green">Apply and master</button>
+              </div>
+            </form>
+            <hr />
+            <h3>Reference mastering</h3>
+            <input
+              type="file"
+              id="ref"
+              aria-label="Reference audio"
+              accept="audio/*"
+            />
+            <p id="referenceInfo">
+              Choose a finished song to guide the master.
+            </p>
+            <p>
+              Check what to copy. The first six rows show relative energy in dB.
+              Suggested settings estimate how to approach the reference.
+            </p>
+            <div class="masterRow">
+              <button id="allMeasures">Select all</button
+              ><button id="noMeasures">Clear selection</button>
+            </div>
+            <div class="scrollTable">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Copy</th>
+                    <th>Measure</th>
+                    <th>Source</th>
+                    <th>Ref</th>
+                    <th>Suggested</th>
+                    <th>Master</th>
+                  </tr>
+                </thead>
+                <tbody id="metrics"></tbody>
+              </table>
+            </div>
+            <div id="referenceTools" hidden>
+              <div class="control">
+                Match %<input
+                  type="range"
+                  id="blend"
+                  aria-label="Reference strength"
+                  min="0"
+                  max="100"
+                  value="100"
+                /><span id="strength">100%</span>
+              </div>
+            </div>
+            <button id="rematch" class="green">Apply selected</button>
+            <p id="comparison" role="status"></p>
+            <div id="master"></div>
+            <div class="masterRow">
+              <button class="green" id="full">Master full song</button
+              ><button id="protect">Soft clip</button
+              ><button id="resetMaster">Reset master</button
+              ><button id="undoMaster">Undo master</button>
+            </div>
+            <div id="styles" class="masterRow"></div>
+            <details class="rack" id="matchEq">
+              <summary>Reference EQ · 10 bands</summary>
+              <div id="bands"></div>
+            </details>
+          </section>
+        </div>
+      </div>
+    </main>
+    <footer role="status" id="status">
+      Ready · Audio stays on this device
+    </footer>
+    <dialog>
+      <h2>Export mix</h2>
+      <p>WAV · stereo</p>
+      <div class="masterRow">
+        <select id="rate" aria-label="WAV sample rate">
+          <option value="44100">44.1 kHz</option>
+          <option value="48000">48 kHz</option>
+          <option value="88200">88.2 kHz</option>
+          <option value="96000">96 kHz</option>
+        </select>
+        <select id="bits" aria-label="WAV format">
+          <option value="16">16-bit PCM</option>
+          <option value="24">24-bit PCM</option>
+          <option value="32">32-bit float</option>
+        </select>
+      </div>
+      <div class="masterRow">
+        <label
+          ><input type="checkbox" id="dither" /> TPDF dither · integer
+          WAV</label
+        >
+      </div>
+      <button id="wav">Export WAV</button
+      ><button id="mp3">MP3 · 192 kbps · 44.1 kHz</button
+      ><button id="cancel">Close</button>
+    </dialog>
+  </body>
+</html>
