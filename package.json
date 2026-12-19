@@ -1,0 +1,17 @@
+{
+  "name": "studio-player-pro",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@breezystack/lamejs": "^1.2.7",
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3",
+    "vite": "^8.4.4"
+  }
+}
