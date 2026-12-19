@@ -1,19 +1,26 @@
-// Three fractional phases plus the original samples form a 4x peak detector.
-// Windowed sinc, 24 taps per phase. Normalize each phase for unity DC.
-const taps = 24;
-const phases = [0.25, 0.5, 0.75].map((phase) => {
-  const coefficients = Float64Array.from({ length: taps }, (_, i) => {
-    const d = i - 11 - phase,
-      x = (Math.PI * d) / 12;
-    return (
-      (Math.sin(Math.PI * d) / (Math.PI * d)) *
-      (0.42 + 0.5 * Math.cos(x) + 0.08 * Math.cos(2 * x))
-    );
+// DC-normalized Blackman windowed sinc interpolation for peak detection.
+export function kernel(factor = 4) {
+  const count = [4, 8, 16].includes(factor) ? factor : 4,
+    taps = count === 4 ? 24 : 48;
+  return Array.from({ length: count - 1 }, (_, index) => {
+    const phase = (index + 1) / count;
+    const coefficients = Float64Array.from({ length: taps }, (_, i) => {
+      const d = i - (taps / 2 - 1) - phase,
+        x = (Math.PI * d) / (taps / 2);
+      return (
+        (Math.sin(Math.PI * d) / (Math.PI * d)) *
+        (0.42 + 0.5 * Math.cos(x) + 0.08 * Math.cos(2 * x))
+      );
+    });
+    const sum = coefficients.reduce((a, b) => a + b);
+    return coefficients.map((v) => v / sum);
   });
-  const sum = coefficients.reduce((a, b) => a + b);
-  return coefficients.map((v) => v / sum);
-});
-export function truePeak(buffer, envelope) {
+}
+const cache = new Map();
+export function truePeak(buffer, envelope, factor = 4) {
+  if (!cache.has(factor)) cache.set(factor, kernel(factor));
+  const phases = cache.get(factor),
+    taps = phases[0].length;
   let maximum = 0;
   const [a, b, c] = phases;
   for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
@@ -22,7 +29,7 @@ export function truePeak(buffer, envelope) {
       let p = 0,
         q = 0,
         r = 0;
-      const start = i - 11;
+      const start = i - (taps / 2 - 1);
       for (
         let k = Math.max(0, -start), end = Math.min(taps, x.length - start);
         k < end;
@@ -33,24 +40,41 @@ export function truePeak(buffer, envelope) {
         q += b[k] * s;
         r += c[k] * s;
       }
-      const peak = Math.max(
+      let peak = Math.max(
         Math.abs(x[i]),
         Math.abs(p),
         Math.abs(q),
         Math.abs(r),
       );
+      for (let j = 3; j < phases.length; j++) {
+        let v = 0;
+        const h = phases[j];
+        for (
+          let k = Math.max(0, -start), end = Math.min(taps, x.length - start);
+          k < end;
+          k++
+        )
+          v += x[start + k] * h[k];
+        peak = Math.max(peak, Math.abs(v));
+      }
       if (envelope) envelope[i] = Math.max(envelope[i], peak);
       maximum = Math.max(maximum, peak);
     }
   }
   return maximum;
 }
-export function limitPeaks(buffer, db, lookahead = 5, release = 100) {
+export function limitPeaks(
+  buffer,
+  db,
+  lookahead = 5,
+  release = 100,
+  factor = 4,
+) {
   const limit = 10 ** (db / 20),
     rate = buffer.sampleRate;
   const future = Math.max(1, Math.round((lookahead * rate) / 1000));
   const peaks = new Float32Array(buffer.length);
-  const before = truePeak(buffer, peaks);
+  const before = truePeak(buffer, peaks, factor);
   if (before <= limit) return 0;
   // Scan backwards to build a linear attack reaching each peak in time.
   let reduction = 0,
@@ -74,7 +98,7 @@ export function limitPeaks(buffer, db, lookahead = 5, release = 100) {
     for (const data of channels) data[i] *= 1 - reduction;
   }
   // Gain modulation can create new intersample peaks. Verify the output.
-  const trim = Math.min(1, limit / truePeak(buffer));
+  const trim = Math.min(1, limit / truePeak(buffer, null, factor));
   if (trim < 1)
     for (const data of channels)
       for (let i = 0; i < data.length; i++) data[i] *= trim;

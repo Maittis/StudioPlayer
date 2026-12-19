@@ -174,22 +174,24 @@ function slider(parent, t, key, title, min, max, step = 0.5) {
   parent.append(el);
   if (parent.classList.contains("dialRow")) {
     const ratio = title.toLowerCase().includes("ratio") || key === "ratio";
-    const unit = title.endsWith(" ms")
-      ? " ms"
-      : ratio
-        ? " : 1"
-        : title.includes("dB") || String(key).startsWith("ms")
-          ? " dB"
-          : title.endsWith("Hz")
-            ? " Hz"
-            : "";
+    const unit = title.endsWith(" %")
+      ? "%"
+      : title.endsWith(" ms")
+        ? " ms"
+        : ratio
+          ? " : 1"
+          : title.includes("dB") || String(key).startsWith("ms")
+            ? " dB"
+            : title.endsWith("Hz")
+              ? " Hz"
+              : "";
     const knob = dial(
       input,
       String(key).startsWith("ms")
         ? title
         : title
             .replace(/^(Sub-bass|Bass|Low-mid|High-mid|Presence|Air) /, "")
-            .replace(/ (dB|Hz|ms)$/, "")
+            .replace(/ (dB|Hz|ms|%)$/, "")
             .replace(/^Comp$|^threshold$/, "Threshold")
             .replace(/Ratio : 1|Compression/, "Ratio"),
       unit,
@@ -824,7 +826,15 @@ function initRack() {
 }
 initRack();
 
-const finalKeys = ["tpEnabled", "tpCeiling", "tpLook", "tpRelease"];
+const finalKeys = [
+  "linearEQ",
+  "tpFactor",
+  "shapeFactor",
+  "tpEnabled",
+  "tpCeiling",
+  "tpLook",
+  "tpRelease",
+];
 for (const key of finalKeys)
   $(key).onchange = () => {
     const input = $(key);
@@ -834,7 +844,7 @@ for (const key of finalKeys)
     }
     applyMaster(
       { [key]: input.type === "checkbox" ? input.checked : +input.value },
-      "Render settings updated",
+      "Master settings updated",
     );
   };
 $("bits").onchange = () => {

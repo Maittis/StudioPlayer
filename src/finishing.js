@@ -34,6 +34,7 @@ export const stages = [
           5,
           [250, 180, 140, 110, 90, 75][i],
         ],
+        ["image" + i, band + " width %", 0, 200, 1, 100],
         ["trim" + i, band + " trim dB", -6, 6, 0.5, 0],
       ]),
     ],

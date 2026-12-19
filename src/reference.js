@@ -11,6 +11,7 @@ export const cleanDefaults = () => ({
 export const corrections = () => ({
   regionGains: Array(2).fill(0),
   eq: frequencies.map(() => 0),
+  linearEQ: false,
   ...cleanDefaults(),
 });
 const bound = (v, min, max) => Math.min(max, Math.max(min, v));
@@ -133,6 +134,30 @@ export function fit(source, ref, amount) {
   };
 }
 
+// Sample the desired real, even spectrum and shift the inverse FFT to a causal FIR.
+export const latency = (rate) => (rate > 64000 ? 8191 : 4095);
+export function impulse(rate, gains) {
+  const delay = latency(rate),
+    n = (delay + 1) * 2,
+    mag = new Float64Array(n);
+  for (let i = 0; i <= n / 2; i++) {
+    const pos = bound(
+        Math.log2(Math.max(1, (i * rate) / n) / frequencies[0]),
+        0,
+        9,
+      ),
+      a = Math.floor(pos),
+      b = Math.min(9, a + 1);
+    const mix = (1 - Math.cos(Math.PI * (pos - a))) / 2;
+    mag[i] = 10 ** ((gains[a] * (1 - mix) + gains[b] * mix) / 20);
+    if (i) mag[n - i] = mag[i];
+  }
+  transform(n)(mag, new Float64Array(n));
+  return Float32Array.from({ length: n - 1 }, (_, i) => {
+    const j = Math.abs(i - delay);
+    return (mag[j] / n) * (0.5 + 0.5 * Math.cos((Math.PI * j) / delay));
+  });
+}
 export function correctionStage(c, out) {
   const input = c.createGain();
   let tail = input;
@@ -146,6 +171,12 @@ export function correctionStage(c, out) {
   }
   const regions = [filter("lowshelf", 26, 1), filter("peaking", 270, 1.5)];
   const eq = frequencies.map((f) => filter("peaking", f, 1.41));
+  const direct = c.createGain(),
+    sum = c.createGain(),
+    feed = tail;
+  feed.connect(direct).connect(sum);
+  tail = sum;
+  let convolution, signature;
   // Eighth-order Butterworth high-pass. Web Audio expresses high-pass Q in dB.
   const rumble = Array.from({ length: 4 }, (_, i) =>
     filter(
@@ -164,7 +195,26 @@ export function correctionStage(c, out) {
   tail.connect(out);
   function update(s) {
     regions.forEach((node, i) => (node.gain.value = s.regionGains[i]));
-    eq.forEach((filter, i) => (filter.gain.value = s.eq[i]));
+    eq.forEach((filter, i) => (filter.gain.value = s.linearEQ ? 0 : s.eq[i]));
+    const next = s.linearEQ ? s.eq.join(",") : "off";
+    if (signature !== next) {
+      signature = next;
+      if (convolution) {
+        feed.disconnect(convolution);
+        convolution.disconnect();
+        convolution = null;
+      }
+      direct.gain.value = s.linearEQ ? 0 : 1;
+      if (s.linearEQ) {
+        const taps = impulse(c.sampleRate, s.eq),
+          ir = c.createBuffer(1, taps.length, c.sampleRate);
+        ir.copyToChannel(taps, 0);
+        convolution = c.createConvolver();
+        convolution.normalize = false;
+        convolution.buffer = ir;
+        feed.connect(convolution).connect(sum);
+      }
+    }
     rumble.forEach((node) => (node.frequency.value = s.rumble));
     body.gain.value = s.body;
     custom.frequency.value = s.customHz;

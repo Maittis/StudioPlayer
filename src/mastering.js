@@ -185,6 +185,11 @@ export function outputStage(c, output) {
   join.connect(warmth).connect(clip).connect(output);
   let previous, lastDrive;
   function update(settings) {
+    const mode = [2, 4].includes(settings.shapeFactor)
+      ? settings.shapeFactor + "x"
+      : "none";
+    warmth.oversample = settings.saturation ? mode : "none";
+    clip.oversample = settings.protect ? mode : "none";
     side.gain.value = settings.width / 100;
     center.gain.value = settings.focus;
     edges.gain.value = settings.focusMode === "stereo" ? settings.focus : 0;

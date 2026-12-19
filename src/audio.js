@@ -1,7 +1,7 @@
 import { finish, finishingDefaults } from "./finishing.js";
 import { wav, limitPeaks } from "./delivery.js";
 import { rackDefaults, processMaster } from "./plugins.js";
-import { corrections, correctionStage } from "./reference.js";
+import { corrections, correctionStage, latency } from "./reference.js";
 import { outputStage, masteringDefaults } from "./mastering.js";
 import { Mp3Encoder } from "@breezystack/lamejs";
 export const defaults = () => ({
@@ -58,6 +58,8 @@ export const masterDefaults = () => ({
   ...rackDefaults(),
   ...finishingDefaults(),
   tpEnabled: false,
+  tpFactor: 4,
+  shapeFactor: 1,
   tpCeiling: -1,
   tpLook: 5,
   tpRelease: 100,
@@ -77,7 +79,9 @@ export function masterBus(c, settings, out) {
   return { input: chain.input, update };
 }
 export function render(tracks, master, seconds, rate = 44100) {
-  const c = new OfflineAudioContext(2, Math.ceil(seconds * rate), rate);
+  const size = Math.ceil(seconds * rate),
+    delay = master.linearEQ ? latency(rate) : 0;
+  const c = new OfflineAudioContext(2, size + delay, rate);
   const bus = masterBus(c, master, c.destination);
   for (const t of tracks) {
     if (!t.buffer || t.mute || (!t.solo && tracks.some((x) => x.solo)))
@@ -89,6 +93,12 @@ export function render(tracks, master, seconds, rate = 44100) {
   }
   const snapshot = { ...master };
   return c.startRendering().then((buffer) => {
+    if (delay) {
+      const trimmed = c.createBuffer(2, size, rate);
+      for (let i = 0; i < 2; i++)
+        trimmed.copyToChannel(buffer.getChannelData(i).subarray(delay), i);
+      buffer = trimmed;
+    }
     finish(buffer, snapshot);
     buffer.rackMeters = processMaster(buffer, snapshot);
     if (snapshot.tpEnabled)
@@ -97,6 +107,7 @@ export function render(tracks, master, seconds, rate = 44100) {
         snapshot.tpCeiling,
         snapshot.tpLook,
         snapshot.tpRelease,
+        snapshot.tpFactor,
       );
     return buffer;
   });

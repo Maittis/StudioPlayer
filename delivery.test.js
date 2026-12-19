@@ -218,3 +218,42 @@ test("live blocks and rendered dynamics agree, with timestamped gain reduction",
   assert.equal(offline.bandHistory.length, 24);
   assert.ok(offline.bandHistory[0][1] < offline.bandReduction[1]);
 });
+import { impulse, latency } from "./src/reference.js";
+test("linear phase FIR is symmetric, flat at unity and reaches the 1 kHz target", () => {
+  for (const rate of [44100, 96000]) {
+    const zero = Array(10).fill(0),
+      center = latency(rate);
+    assert.equal(impulse(rate, zero)[center], 1);
+    zero[5] = 6;
+    const h = impulse(rate, zero);
+    assert.deepEqual(h, h.slice().reverse());
+    const gain = h.reduce(
+      (v, x, i) => v + x * Math.cos((2 * Math.PI * 1000 * (i - center)) / rate),
+      0,
+    );
+    assert.ok(Math.abs(20 * Math.log10(gain) - 6) < 0.02);
+  }
+});
+test("selectable true peak interpolation bounds high frequency stereo", () => {
+  for (const factor of [4, 8, 16]) {
+    const b = signal((i) => 1.15 * Math.sin(i * 1.32 + 0.21), 48000, 0.1);
+    limitPeaks(b, -1, 5, 100, factor);
+    assert.ok(truePeak(b, null, factor) <= 10 ** (-1 / 20) + 1e-6);
+  }
+});
+test("width collapses only selected side bands and preserves mono", () => {
+  const s = { ...finishingDefaults(), multi: true, image0: 0 };
+  for (let i = 0; i < 6; i++) s["ratio" + i] = 1;
+  for (const [hz, side] of [
+    [10, true],
+    [9000, true],
+    [10, false],
+  ]) {
+    const b = sine(hz, 0.4, side),
+      before = power(b);
+    finish(b, s);
+    assert.ok(
+      Math.abs(power(b) / before - (side && hz === 10 ? 0.165 : 1)) < 0.02,
+    );
+  }
+});

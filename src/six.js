@@ -46,6 +46,7 @@ export function six(rate) {
         release: 1 - Math.exp(-1000 / (rate * s["releaseBand" + i])),
         limit: 10 ** (s["threshold" + i] / 20),
         exponent: 1 / s["ratio" + i] - 1,
+        width: (s["image" + i] ?? 100) / 100,
         trim: 10 ** (s["trim" + i] / 20),
         bypass: s["bypassBand" + i],
         silent: s["muteBand" + i] || (solo && !s["soloBand" + i]),
@@ -91,8 +92,9 @@ export function six(rate) {
             : Math.max(0.0316227766, (b.env / b.limit) ** b.exponent);
         min[i] = Math.min(min[i], g);
         const gain = b.bypass ? 1 : g * b.trim;
-        outL += a * gain;
-        outR += c * gain;
+        const extra = b.bypass ? 0 : (a - c) * 0.5 * (b.width - 1);
+        outL += (a + extra) * gain;
+        outR += (c - extra) * gain;
       }
       L[n] = outL;
       R[n] = outR;

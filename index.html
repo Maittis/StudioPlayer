@@ -186,8 +186,24 @@
           </p>
           <div class="masterRow">
             <label
-              ><input type="checkbox" id="tpEnabled" /> True peak limiter ·
-              4×</label
+              ><input type="checkbox" id="tpEnabled" /> True peak limiter</label
+            ><label
+              >Peak detection
+              <select id="tpFactor">
+                <option value="4">4×</option>
+                <option value="8">8×</option>
+                <option value="16">16×</option>
+              </select></label
+            ><label
+              >Saturation &amp; clip
+              <select id="shapeFactor">
+                <option value="1">1×</option>
+                <option value="2">2×</option>
+                <option value="4">4×</option>
+              </select></label
+            ><label
+              ><input type="checkbox" id="linearEQ" /> Linear-phase EQ · 10
+              bands</label
             ><label
               >Ceiling dBTP
               <input id="tpCeiling" type="number" min="-12" max="0" step=".1"
