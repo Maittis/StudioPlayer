@@ -10,8 +10,7 @@
     <header>
       <strong><i>ı▮ı</i> Studio Player <small>PRO</small></strong>
       <nav>
-        <button id="jump">Mastering</button><button id="fresh">New</button
-        ><button id="save">Save</button
+        <button id="fresh">New</button><button id="save">Save</button
         ><label>Open<input id="open" type="file" accept=".studio" /></label
         ><a href="/downloads/">Downloads</a
         ><button class="green" id="exportBtn">Export ↗</button>
@@ -19,6 +18,11 @@
     </header>
     <main>
       <section class="transport">
+        <div id="tabs">
+          <button id="arrange" class="active">▣　Arrange</button
+          ><button id="mixer">☷　Mixer</button
+          ><button id="jump">✧　Master</button>
+        </div>
         <b id="project">Night drive</b>
         <div>
           <button id="home" title="Rewind">|◀</button
@@ -31,7 +35,8 @@
           ><button id="record">● Record</button
           ><button id="loop">↻ Loop</button>
         </div>
-        <output id="time">00:00.00</output
+        <button id="halt" title="Stop">■</button
+        ><output id="time">00:00.00</output
         ><span
           ><input type="number" id="tempo" min="50" max="220" value="112" />
           BPM</span
@@ -67,120 +72,6 @@
               ><button id="take">Capture notes</button>
               <div id="piano"></div>
             </div>
-          </section>
-          <section id="lab">
-            <h2>
-              Mastering <span>STEREO BUS</span
-              ><button id="compare" aria-pressed="false">Bypass</button
-              ><label
-                >Load reference<input id="ref" type="file" accept="audio/*"
-              /></label>
-            </h2>
-            <div id="meters">
-              <div>Integrated LUFS<strong id="lufs">—</strong></div>
-              <div>Peak dBFS<strong id="maxPeak">—</strong></div>
-              <div>RMS dBFS<strong id="rms">—</strong></div>
-              <div>Correlation<strong id="correlation">—</strong></div>
-            </div>
-            <div class="masterRow">
-              <button id="analyze">Analyze mix</button>
-              <select id="target" aria-label="Loudness target">
-                <option value="-23">−23 LUFS · Broadcast</option>
-                <option value="-16">−16 LUFS · Podcast</option>
-                <option selected value="-14">−14 LUFS · Streaming</option>
-                <option value="-11">−11 LUFS · Loud</option>
-                <option value="-9">−9 LUFS · Club</option>
-              </select>
-              <button id="normalize" class="green">Master to target</button>
-            </div>
-            <p id="report" role="status">
-              Analyze the full mix to measure loudness and stereo balance.
-            </p>
-            <div id="styles" class="masterRow"></div>
-            <form>
-              <input
-                aria-label="Mastering prompt"
-                id="prompt"
-                placeholder="Try warm, wide and punchy vocals"
-                required
-              /><button class="green">Apply</button>
-            </form>
-            <p>
-              Combine keywords · warm, bright, clear, bass, punchy, loud, soft
-              wide, mono, vocal, smooth, protect or reset
-            </p>
-            <div class="masterRow">
-              <button id="protect">Soft clip</button
-              ><button id="resetMaster">Reset master</button
-              ><button id="undoMaster">Undo master</button>
-            </div>
-            <div id="master"></div>
-            <div id="referenceTools" hidden>
-              <p id="referenceInfo"></p>
-              <div id="comparison"></div>
-              <div class="control">
-                Match %<input
-                  type="range"
-                  id="blend"
-                  aria-label="Reference strength"
-                  min="0"
-                  max="100"
-                  value="100"
-                /><span id="strength">100%</span>
-              </div>
-              <button id="rematch">Master like reference</button>
-            </div>
-            <div class="rack">
-              <h2>
-                Frequency cleanup <span>POST-EQ</span
-                ><button id="flat">Clear cuts</button>
-              </h2>
-              <div class="masterRow">
-                <button id="sub">Cut rumble · 30 Hz</button
-                ><button id="box">Reduce mud · 300 Hz</button
-                ><button id="hum50">50 Hz hum</button
-                ><button id="hum60">60 Hz hum</button>
-              </div>
-              <div id="clean"></div>
-              <p>
-                Rumble rolls off at 48 dB/octave. Set it to zero to disable. Mud
-                depth is attenuation in dB.
-              </p>
-              <h3>Reject a frequency</h3>
-              <div class="masterRow">
-                <label
-                  >Center Hz
-                  <input
-                    id="hz"
-                    type="number"
-                    min="20"
-                    max="20000"
-                    step="0.1"
-                    value="250"
-                /></label>
-                <label
-                  >Width Hz
-                  <input
-                    id="span"
-                    type="number"
-                    min="1"
-                    max="10000"
-                    step="0.1"
-                    value="60"
-                /></label>
-                <button id="reject">Add deep notch</button>
-              </div>
-              <p>
-                Up to six cuts. The center is rejected most strongly. Wider cuts
-                also remove nearby musical content.
-              </p>
-              <div class="masterRow" id="cuts"></div>
-            </div>
-            <details class="rack" id="matchEq">
-              <summary>Reference EQ · 10 bands</summary>
-              <div id="bands"></div>
-            </details>
-            <button class="green" id="finishMaster">Export master ↗</button>
           </section>
         </div>
         <aside>
@@ -228,6 +119,206 @@
             </div>
           </section>
         </aside>
+      </div>
+      <div id="mixView" hidden>
+        <h1>Mixer</h1>
+        <div id="strips"></div>
+      </div>
+      <div id="lab" hidden>
+        <h1>Mastering studio</h1>
+        <section id="drop">
+          <label class="green"
+            >Upload track<input type="file" accept="audio/*" id="upload"
+          /></label>
+          <button id="useProject">Project mix</button><b id="sourceName"></b
+          ><span
+            >Drop a song here or choose Upload track. Audio stays on this
+            device.</span
+          >
+        </section>
+        <div class="desk">
+          <section>
+            <h2>Source analysis</h2>
+            <p>Estimated integrated loudness and sample peak</p>
+            <strong id="sourceStats"></strong>
+            <p id="advice" role="status"></p>
+            <h3>Original audio</h3>
+            <audio id="original" controls></audio>
+            <h3>Mastered track</h3>
+            <p id="renderInfo">Render a master to compare and download.</p>
+            <audio hidden id="result" controls></audio>
+            <div class="masterRow">
+              <button id="compare" aria-pressed="false">Bypass</button
+              ><button id="finishMaster" class="green">Export master ↗</button>
+            </div>
+            <hr />
+            <h3>Low end &amp; vocal focus</h3>
+            <select id="focusMode" aria-label="Focus mode">
+              <option value="center">Center presence · stereo mix</option>
+              <option value="stereo">Full stereo presence</option>
+            </select>
+            <p>
+              Focus adjusts presence near 2.35 kHz. Center mode also affects
+              centered instruments and cannot isolate vocals.
+            </p>
+            <div id="focusControls"></div>
+            <label
+              >Notch frequency (Hz)
+              <input type="number" id="notchHz" min="20" max="20000" value="60"
+            /></label>
+            <p>Use a narrow cut for hum or ringing. Depth 0 bypasses it.</p>
+            <div class="rack">
+              <h2>
+                Frequency cleanup <span>POST-EQ</span
+                ><button id="flat">Clear cuts</button>
+              </h2>
+              <div class="masterRow">
+                <button id="sub">Cut rumble · 30 Hz</button
+                ><button id="box">Reduce mud · 300 Hz</button
+                ><button id="hum50">50 Hz hum</button
+                ><button id="hum60">60 Hz hum</button>
+              </div>
+              <div id="clean"></div>
+              <p>
+                Rumble rolls off at 48 dB/octave. Set it to zero to disable. Mud
+                depth is attenuation in dB.
+              </p>
+              <h3>Reject a frequency</h3>
+              <div class="masterRow">
+                <label
+                  >Center Hz
+                  <input
+                    id="hz"
+                    type="number"
+                    min="20"
+                    max="20000"
+                    step="0.1"
+                    value="250"
+                /></label>
+                <label
+                  >Width Hz
+                  <input
+                    id="span"
+                    type="number"
+                    min="1"
+                    max="10000"
+                    step="0.1"
+                    value="60"
+                /></label>
+                <button id="reject">Add deep notch</button>
+              </div>
+              <p>
+                Up to six cuts. The center is rejected most strongly. Wider cuts
+                also remove nearby musical content.
+              </p>
+              <div class="masterRow" id="cuts"></div>
+            </div>
+
+            <hr />
+            <h3>Master analysis</h3>
+            <div id="meters">
+              <div>Integrated LUFS<strong id="lufs">—</strong></div>
+              <div>Peak dBFS<strong id="maxPeak">—</strong></div>
+              <div>RMS dBFS<strong id="rms">—</strong></div>
+              <div>Correlation<strong id="correlation">—</strong></div>
+            </div>
+            <div class="masterRow">
+              <button id="analyze">Analyze mix</button>
+              <select id="target" aria-label="Loudness target">
+                <option value="-23">−23 LUFS · Broadcast</option>
+                <option value="-16">−16 LUFS · Podcast</option>
+                <option selected value="-14">−14 LUFS · Streaming</option>
+                <option value="-11">−11 LUFS · Loud</option>
+                <option value="-9">−9 LUFS · Club</option>
+              </select>
+              <button id="normalize" class="green">Master to target</button>
+            </div>
+            <p id="report" role="status">
+              Analyze the full mix to measure loudness and stereo balance.
+            </p>
+          </section>
+          <section>
+            <h2>Mastering assistant</h2>
+            <p>
+              Settings update as you type. Try “Boost bass 4 dB, cut 440 Hz by 2
+              dB, widen stereo, target −12 LUFS”.
+            </p>
+            <div id="recipes" class="masterRow"></div>
+            <form>
+              <textarea
+                id="prompt"
+                aria-label="Mastering prompt"
+                rows="3"
+                placeholder="Describe your master"
+              ></textarea>
+              <p id="summary"></p>
+              <div class="masterRow">
+                <button type="button" id="restorePrompt">Reset to prompt</button
+                ><button class="green">Apply and master</button>
+              </div>
+            </form>
+            <hr />
+            <h3>Reference mastering</h3>
+            <input
+              type="file"
+              id="ref"
+              aria-label="Reference audio"
+              accept="audio/*"
+            />
+            <p id="referenceInfo">
+              Choose a finished song to guide the master.
+            </p>
+            <p>
+              Check what to copy. The first six rows show relative energy in dB.
+              Suggested settings estimate how to approach the reference.
+            </p>
+            <div class="masterRow">
+              <button id="allMeasures">Select all</button
+              ><button id="noMeasures">Clear selection</button>
+            </div>
+            <div class="scrollTable">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Copy</th>
+                    <th>Measure</th>
+                    <th>Source</th>
+                    <th>Ref</th>
+                    <th>Suggested</th>
+                    <th>Master</th>
+                  </tr>
+                </thead>
+                <tbody id="metrics"></tbody>
+              </table>
+            </div>
+            <div id="referenceTools" hidden>
+              <div class="control">
+                Match %<input
+                  type="range"
+                  id="blend"
+                  aria-label="Reference strength"
+                  min="0"
+                  max="100"
+                  value="100"
+                /><span id="strength">100%</span>
+              </div>
+            </div>
+            <button id="rematch" class="green">Apply selected</button>
+            <p id="comparison" role="status"></p>
+            <div id="master"></div>
+            <div class="masterRow">
+              <button class="green" id="full">Master full song</button
+              ><button id="protect">Soft clip</button
+              ><button id="resetMaster">Reset master</button
+              ><button id="undoMaster">Undo master</button>
+            </div>
+            <div id="styles" class="masterRow"></div>
+            <details class="rack" id="matchEq">
+              <summary>Reference EQ · 10 bands</summary>
+              <div id="bands"></div>
+            </details>
+          </section>
+        </div>
       </div>
     </main>
     <footer role="status" id="status">

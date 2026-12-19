@@ -32,6 +32,11 @@ try {
     await page.textContent("#report"),
     await page.textContent("#lufs"),
   );
+  await page.locator("#result").evaluate((a) => a.play());
+  await page.waitForFunction(
+    () => document.getElementById("result").currentTime > 0,
+  );
+  await page.locator("#result").evaluate((a) => a.pause());
   await page.click("#compare");
   assert.equal(await page.getAttribute("#compare", "aria-pressed"), "true");
   await page.click("#compare");
@@ -51,7 +56,24 @@ try {
   console.log("Master WAV", stats);
   assert.ok(Math.abs(stats.lufs + 14) < 0.3);
   assert.ok(stats.peak <= -0.99);
+  await page.setInputFiles("#upload", {
+    name: "Mix.wav",
+    mimeType: "audio/wav",
+    buffer: wave,
+  });
+  await page.waitForFunction(
+    () =>
+      document.getElementById("sourceName").textContent === "Mix.wav" &&
+      document.querySelector("#original").duration > 8,
+  );
+  await page.click("#useProject");
+  await page.waitForFunction(() =>
+    document.getElementById("sourceName").textContent.includes("Project mix"),
+  );
   await page.click("#resetMaster");
+  await page.click("#mixer");
+  assert.equal(await page.locator("#strips section").count(), 4);
+  await page.click("#arrange");
   await page.click("#play");
   await page.waitForFunction(() => document.querySelector("meter").value > -60);
   await page.click("#play");
@@ -76,8 +98,18 @@ try {
     () => document.querySelectorAll(".wave").length === 6,
   );
   await page.click("#addBeat");
+  await page.click("#jump");
   await page.fill("#prompt", "soft and warm");
-  await page.click("form button");
+  await page.click("form button[type=button]");
+  await page.fill(
+    "#prompt",
+    "Boost bass 4 dB, cut 440 Hz by 2 dB, widen stereo, target -12 LUFS",
+  );
+  assert.equal(await page.getByLabel("Body · 440 Hz").inputValue(), "-2");
+  await page.click("form .green");
+  await page.waitForFunction(
+    () => document.querySelector("#result").duration > 8,
+  );
   async function file(id) {
     const got = page.waitForEvent("download");
     await page.click("#" + id);
@@ -107,7 +139,12 @@ try {
     console.log(format, result);
     assert.ok(result[0] > 8 && result[1] === 2 && result[2]);
     if (format === "wav") {
+      await page.click("#jump");
       await page.setInputFiles("#ref", path);
+      await page.waitForSelector("#noMeasures:enabled");
+      await page.click("#noMeasures");
+      await page.getByLabel("Copy Loudness · LUFS").check();
+      await page.click("#rematch");
       await page.waitForFunction(() =>
         document
           .getElementById("status")
@@ -115,6 +152,7 @@ try {
       );
     }
   }
+  assert.equal(await page.getByLabel("Body · 440 Hz").inputValue(), "-2");
   assert.match(
     await page.textContent("#comparison"),
     /MP3 export vs reference/,
@@ -143,6 +181,7 @@ try {
     buffer,
   });
   await page.waitForSelector(".wave");
+  await page.click("#jump");
   await page.click("#sub");
   await page.click("#box");
   await page.click("#hum50");
@@ -155,6 +194,7 @@ try {
   await page.waitForFunction(
     () => document.querySelectorAll("#cuts button").length === 2,
   );
+  await page.click("#jump");
   await page.click("#finishMaster");
   const filtered = await fs.readFile(await file("wav"));
   const gains = tones.map((f) => {

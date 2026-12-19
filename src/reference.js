@@ -9,6 +9,7 @@ export const cleanDefaults = () => ({
   reject: [],
 });
 export const corrections = () => ({
+  regionGains: Array(2).fill(0),
   eq: frequencies.map(() => 0),
   ...cleanDefaults(),
 });
@@ -56,7 +57,8 @@ function transform(n) {
   };
 }
 // Integrate octave bands from Hann-windowed FFTs spread over the entire track.
-export function spectrum(buffer) {
+export function spectrum(buffer, regions = []) {
+  const sums = [0, 0, 0, 0, 0, 0];
   const n = 4096,
     half = n / 2,
     frames = Math.min(160, Math.ceil(buffer.length / half));
@@ -82,22 +84,32 @@ export function spectrum(buffer) {
       fft(re, im);
       for (let i = 1; i < half; i++) {
         const band = bins[i];
+        const freq = (i * buffer.sampleRate) / n,
+          power = re[i] ** 2 + im[i] ** 2;
+        sums[freq < 150 ? 0 : freq < 1000 ? 1 : freq < 6000 ? 2 : 3] += power;
+        if (freq < 32) sums[4] += power;
+        if (freq >= 180 && freq < 380) sums[5] += power;
         if (band >= 0 && band < powers.length)
           powers[band] += re[i] ** 2 + im[i] ** 2;
       }
     }
   }
   const total = powers.reduce((a, b) => a + b, 0);
+  const all = sums.slice(0, 4).reduce((a, b) => a + b, 0);
+  regions.push(
+    ...sums.map((x) => 10 * Math.log10(Math.max(1e-9, x / (all || 1)))),
+  );
   return powers.map((p) => 10 * Math.log10(Math.max(1e-9, p / (total || 1))));
 }
 export function fingerprint(buffer) {
   const stats = measure(buffer);
   if (!Number.isFinite(stats.lufs))
     throw Error("No measurable signal. Check the source, mute and solo.");
-  return { ...stats, bands: spectrum(buffer) };
+  const regions = [];
+  return { ...stats, bands: spectrum(buffer, regions), regions };
 }
 export function fit(source, ref, amount) {
-  const difference = ref.peak - ref.rms - (source.peak - source.rms);
+  const difference = ref.peak - ref.lufs - (source.peak - source.lufs);
   const target = source.lufs + amount * (ref.lufs - source.lufs);
   const compression = bound(-difference * amount, 0, 12);
   const width =
@@ -131,6 +143,7 @@ export function correctionStage(c, out) {
     tail = tail.connect(node);
     return node;
   }
+  const regions = [filter("lowshelf", 26, 1), filter("peaking", 270, 1.5)];
   const eq = frequencies.map((f) => filter("peaking", f, 1.41));
   // Eighth-order Butterworth high-pass. Web Audio expresses high-pass Q in dB.
   const rumble = Array.from({ length: 4 }, (_, i) =>
@@ -140,14 +153,23 @@ export function correctionStage(c, out) {
       20 * Math.log10(1 / (2 * Math.cos(((2 * i + 1) * Math.PI) / 16))),
     ),
   );
+  const body = filter("peaking", 440, 1),
+    custom = filter("peaking", 440, 2),
+    hum = filter("peaking", 60, 24);
   const mud = filter("peaking", 300, 1);
   const notches = Array.from({ length: 6 }, () =>
     Array.from({ length: 4 }, () => filter("notch", 0, 10)),
   );
   tail.connect(out);
   function update(s) {
+    regions.forEach((node, i) => (node.gain.value = s.regionGains[i]));
     eq.forEach((filter, i) => (filter.gain.value = s.eq[i]));
     rumble.forEach((node) => (node.frequency.value = s.rumble));
+    body.gain.value = s.body;
+    custom.frequency.value = s.customHz;
+    custom.gain.value = s.customGain;
+    hum.frequency.value = s.notchHz;
+    hum.gain.value = -s.depth;
     mud.frequency.value = s.mudHz;
     mud.gain.value = -s.mudCut;
     notches.forEach((group, i) => {

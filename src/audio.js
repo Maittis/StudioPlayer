@@ -25,7 +25,7 @@ export function strip(c, t, out) {
   const filters = ["lowshelf", "peaking", "highshelf"].map((type, i) => {
     const f = c.createBiquadFilter();
     f.type = type;
-    f.frequency.value = [180, 1200, 5500][i];
+    f.frequency.value = (t.eq ? [100, 2500, 8500] : [180, 1200, 5500])[i];
     end = end.connect(f);
     return f;
   });
@@ -81,29 +81,6 @@ export function render(tracks, master, seconds) {
   return c.startRendering();
 }
 const clamp = (x, m) => Math.max(-m, Math.min(m, x));
-export function promptSettings(text) {
-  const result = {};
-  for (const [word, params] of Object.entries({
-    warm: { low: 3, high: -1 },
-    bright: { high: 3 },
-    clear: { mid: 2, high: 2 },
-    bass: { low: 4 },
-    punchy: { threshold: -16, ratio: 3, volume: 3 },
-    loud: { threshold: -20, ratio: 5, volume: 6 },
-    soft: { high: -3, volume: -3 },
-    wide: { width: 130 },
-    mono: { width: 0 },
-    vocal: { mid: 2, high: 1 },
-    smooth: { threshold: -18, ratio: 2, high: -1 },
-    protect: { protect: true },
-    reset: masterDefaults(),
-  })) {
-    if (text.toLowerCase().includes(word)) Object.assign(result, params);
-  }
-  if (!Object.keys(result).length)
-    throw Error("Use a listed mastering keyword");
-  return result;
-}
 // Normalized autocorrelation on decimated frames. Choose the first strong peak.
 export function period(a, start, sr) {
   const step = Math.max(1, Math.floor(sr / 6000)),

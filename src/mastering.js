@@ -101,6 +101,15 @@ export const styles = {
   "Wide air": { high: 2, threshold: -12, ratio: 2, width: 135 },
 };
 export const masteringDefaults = () => ({
+  body: 0,
+  customHz: 440,
+  customGain: 0,
+  notchHz: 60,
+  depth: 0,
+  focus: 0,
+  focusMode: "center",
+  centerBass: 0,
+  saturation: 0,
   width: 100,
   ceiling: -1,
   protect: false,
@@ -116,25 +125,57 @@ export function outputStage(c, output) {
   input.channelCount = 2;
   input.channelCountMode = "explicit";
   input.connect(split);
-  const direct = [],
-    cross = [];
-  for (let i = 0; i < 2; i++) {
-    const same = c.createGain(),
-      other = c.createGain();
-    split.connect(same, i);
-    split.connect(other, i);
-    same.connect(join, 0, i);
-    other.connect(join, 0, 1 - i);
-    direct.push(same);
-    cross.push(other);
+  const mid = c.createGain(),
+    side = c.createGain();
+  function route(from, to, gain, index = 0, dest = 0) {
+    const node = c.createGain();
+    node.gain.value = gain;
+    from.connect(node, index);
+    node.connect(to, 0, dest);
+    return node;
   }
-  const clip = c.createWaveShaper();
-  join.connect(clip).connect(output);
-  let previous;
+  route(split, mid, 0.5);
+  route(split, mid, 0.5, 1);
+  route(split, side, 0.5);
+  route(split, side, -0.5, 1);
+  function presence(source) {
+    const eq = c.createBiquadFilter();
+    eq.type = "peaking";
+    eq.frequency.value = 2350;
+    eq.Q.value = 1;
+    source.connect(eq);
+    return eq;
+  }
+  const center = presence(mid),
+    edges = presence(side);
+  const bass = c.createBiquadFilter();
+  bass.type = "lowshelf";
+  bass.frequency.value = 135;
+  edges.connect(bass);
+  route(center, join, 1);
+  route(center, join, 1, 0, 1);
+  route(bass, join, 1);
+  route(bass, join, -1, 0, 1);
+  const warmth = c.createWaveShaper(),
+    clip = c.createWaveShaper();
+  join.connect(warmth).connect(clip).connect(output);
+  let previous, lastDrive;
   function update(settings) {
-    const width = (settings.width ?? 100) / 100;
-    for (const node of direct) node.gain.value = (1 + width) / 2;
-    for (const node of cross) node.gain.value = (1 - width) / 2;
+    side.gain.value = settings.width / 100;
+    center.gain.value = settings.focus;
+    edges.gain.value = settings.focusMode === "stereo" ? settings.focus : 0;
+    bass.gain.value =
+      20 * Math.log10(Math.max(0.001, 1 - settings.centerBass / 100));
+    if (lastDrive !== settings.saturation) {
+      lastDrive = settings.saturation;
+      const drive = lastDrive * 0.04;
+      warmth.curve = drive
+        ? Float32Array.from(
+            { length: 8193 },
+            (_, i) => Math.tanh(drive * (i / 4096 - 1)) / Math.tanh(drive),
+          )
+        : null;
+    }
     const ceiling = settings.protect ? settings.ceiling : null;
     if (previous === ceiling) return;
     previous = ceiling;

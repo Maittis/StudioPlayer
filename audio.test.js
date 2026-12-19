@@ -1,7 +1,7 @@
 import { fingerprint, fit } from "./src/reference.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { period, encode, promptSettings, tune } from "./src/audio.js";
+import { period, encode, tune } from "./src/audio.js";
 const a = Float32Array.from(
   { length: 44100 },
   (_, i) => 0.5 * Math.sin((i * 2 * Math.PI * 452) / 44100),
@@ -13,9 +13,9 @@ test("correct 452 Hz to A4", () => {
   assert.ok(Math.abs(44100 / period(y, 20000, 44100) - 440) < 3);
 });
 test("mastering", () => {
-  assert.equal(promptSettings("warm and loud").volume, 6);
+  assert.equal(parsePrompt("warm and loud").ratio, 3);
 
-  assert.throws(() => promptSettings("unknown"));
+  assert.deepEqual(parsePrompt("unknown"), {});
 });
 test("stereo encoders", async () => {
   const wave = new DataView(await encode(b, "wav").arrayBuffer());
@@ -99,4 +99,13 @@ test("spectral erase removes 200–400 Hz while preserving 1 kHz", () => {
       Math.abs(output[i] - 0.4 * Math.sin((i * 2 * Math.PI * 1000) / 44100)) <
         0.0001,
     );
+});
+import { parsePrompt } from "./src/assistant.js";
+test("mastering prompt interprets numbers, direction and units", () => {
+  const settings = parsePrompt(
+    "Boost bass 4 dB, cut 440 Hz by 2 dB, widen stereo, target −12 LUFS",
+  );
+  assert.deepEqual(settings, { low: 4, body: -2, width: 130, target: -12 });
+  assert.equal(parsePrompt("Cut 1.8 kHz by 5 dB").customHz, 1800);
+  assert.equal(parsePrompt("saturation 20%, ceiling -1.2 dBFS").ceiling, -1.2);
 });

@@ -1,3 +1,4 @@
+import { parsePrompt, presets } from "./assistant.js";
 import { eraseBand } from "./reference.js";
 const prior = new WeakMap();
 import { cleanDefaults, frequencies, fingerprint, fit } from "./reference.js";
@@ -6,14 +7,7 @@ import { masterBus, masterDefaults } from "./audio.js";
 let bypass = false,
   revision = 0;
 if (window.StudioAndroid) document.querySelector("nav a")?.remove();
-import {
-  defaults,
-  strip,
-  render,
-  encode,
-  tune,
-  promptSettings,
-} from "./audio.js";
+import { defaults, strip, render, encode, tune } from "./audio.js";
 import { names, synth, instrument } from "./synth.js";
 const $ = (id) => document.getElementById(id),
   msg = (s) => ($("status").textContent = s);
@@ -77,6 +71,7 @@ function update() {
   bus.update(bypass);
 }
 function play() {
+  listenOff();
   c.resume();
   if (playing) stop();
   if (offset >= length()) offset = 0;
@@ -112,15 +107,35 @@ function slider(parent, t, key, title, min, max, step = 0.5) {
   Object.assign(input, { type: "range", min, max, step, value: t[key] });
   input.setAttribute("aria-label", title);
   v.textContent = +t[key].toFixed(2);
-  if (t === master || t === master.eq)
+  if (t === master || t === master.eq || t === master.regionGains)
     input.onpointerdown = () => {
-      undo = { ...master, eq: [...master.eq] };
+      undo = {
+        ...master,
+        eq: [...master.eq],
+        regionGains: [...master.regionGains],
+      };
       $("undoMaster").disabled = false;
     };
   input.oninput = () => {
     invalidate();
     t[key] = +input.value;
     v.textContent = input.value;
+    if (t === master) {
+      if (key === "ceiling") {
+        master.protect = true;
+        $("protect").classList.add("active");
+      }
+      if (key === "ratio" && master.threshold === 0 && master.ratio > 1) {
+        master.threshold = -16;
+        const thresh = $("master").querySelector('[aria-label="Threshold dB"]');
+        if (thresh) {
+          thresh.value = -16;
+          thresh.nextElementSibling.textContent = "-16";
+        }
+      }
+      if (key === "target") $("target").value = master.target;
+      summarize();
+    }
     update();
   };
   if (key === "start" || key === "echo")
@@ -136,6 +151,22 @@ function controls(id, t) {
   el.replaceChildren();
   if (!t) return;
   const control = (...args) => slider(el, t, ...args);
+  if (t === master) {
+    control("low", "Bass · 100 Hz", -12, 12, 0.1);
+    control("body", "Body · 440 Hz", -12, 12, 0.1);
+    control("mid", "Presence · 2.5 kHz", -12, 12, 0.1);
+    control("high", "Air · 8.5 kHz", -12, 12, 0.1);
+    for (const [i, name] of ["Sub · 26 Hz", "Low mids · 270 Hz"].entries())
+      slider(el, master.regionGains, i, name, -12, 12, 0.1);
+    control("ratio", "Compression", 1, 20, 0.1);
+    control("target", "Target LUFS", -36, -5, 0.1);
+    control("width", "Stereo width %", 0, 200, 1);
+    control("saturation", "Saturation %", 0, 100, 1);
+    control("ceiling", "Peak ceiling dBFS", -60, 0, 0.1);
+    control("volume", "Output dB", -60, 12, 0.1);
+    control("threshold", "Threshold dB", -60, 0, 0.1);
+    return;
+  }
   control("volume", "Gain dB", -60, 12);
   if (t !== master) {
     control("pan", "Pan", -1, 1, 0.01);
@@ -505,6 +536,19 @@ $("take").onclick = async () => {
 };
 let undo = null;
 function refreshMaster() {
+  summarize();
+  $("focusMode").value = master.focusMode;
+  $("notchHz").value = master.notchHz;
+  $("focusControls").replaceChildren();
+  for (const args of [
+    ["focus", "Vocal focus dB", -12, 12, 0.1],
+    ["rumble", "Rumble cut Hz", 0, 150, 1],
+    ["centerBass", "Center bass %", 0, 100, 1],
+    ["mudCut", "Mud cut dB", 0, 36, 0.1],
+    ["depth", "Notch depth dB", 0, 60, 0.5],
+  ])
+    slider($("focusControls"), master, ...args);
+
   renderCuts();
   const target = $("target");
   target.querySelector("[data-custom]")?.remove();
@@ -531,13 +575,21 @@ function refreshMaster() {
 }
 function invalidate() {
   revision++;
+  masterProfile = null;
+  previewAudio("result", null);
+  $("renderInfo").textContent = "Render a master to compare and download.";
+  table();
   $("comparison").textContent = "";
   for (const id of ["lufs", "maxPeak", "rms", "correlation"])
     $(id).textContent = "—";
   $("report").textContent = "Analyze the full mix to refresh measurements.";
 }
 function applyMaster(params, description) {
-  undo = { ...master, eq: [...master.eq] };
+  undo = {
+    ...master,
+    eq: [...master.eq],
+    regionGains: [...master.regionGains],
+  };
   bypass = false;
   Object.assign(master, params);
   invalidate();
@@ -558,10 +610,11 @@ function displayStats(stats, description) {
       : "") +
     (stats.correlation < 0 ? " · Check phase cancellation in mono." : "");
 }
-$("jump").onclick = () => $("lab").scrollIntoView({ behavior: "smooth" });
+
 $("finishMaster").onclick = () => $("exportBtn").click();
 $("target").onchange = () => {
   master.target = +$("target").value;
+  refreshMaster();
   invalidate();
 };
 $("protect").onclick = () =>
@@ -598,9 +651,323 @@ for (const [style, params] of Object.entries(styles)) {
     );
   $("styles").append(button);
 }
+let sourceProfile,
+  masterProfile,
+  projectBackup,
+  sourceId = 0,
+  promptBase = null;
+const metrics = [
+  "Bass · <150 Hz",
+  "Body · 150–1k",
+  "Presence · 1–6k",
+  "Air · >6 kHz",
+  "Sub · <32 Hz",
+  "Low mids · 180–380 Hz",
+  "Side / center · dB",
+  "Peak / loudness · dB",
+  "Loudness · LUFS",
+  "Peak · dBFS",
+];
+const selectedRows = new Set(metrics.map((_, i) => i));
+function measures(p) {
+  if (!p) return [];
+  return [
+    ...(p.regions ?? Array(6).fill(null)),
+    20 * Math.log10(Math.max(0.0001, p.sideRatio)),
+    p.peak - p.lufs,
+    p.lufs,
+    p.peak,
+  ];
+}
+function proposal() {
+  if (!reference?.regions || !sourceProfile) return [];
+  const amount = +$("blend").value / 100;
+  const plan = fit(sourceProfile, reference, amount);
+  const gains = sourceProfile.regions.map((v, i) =>
+    v < -65
+      ? 0
+      : Math.max(-12, Math.min(9, (reference.regions[i] - v) * 0.82)) * amount,
+  );
+  return [...gains, plan.width, plan.ratio, plan.target, plan.ceiling];
+}
+function table() {
+  const a = measures(sourceProfile),
+    b = measures(reference),
+    d = measures(masterProfile),
+    suggest = proposal();
+  const enabled = !!suggest.length;
+  $("metrics").replaceChildren();
+  metrics.forEach((name, i) => {
+    const row = $("metrics").insertRow(),
+      box = document.createElement("input");
+    box.type = "checkbox";
+    box.setAttribute("aria-label", "Copy " + name);
+    box.checked = selectedRows.has(i);
+    box.disabled = !enabled;
+    box.onchange = () => {
+      if (box.checked) selectedRows.add(i);
+      else selectedRows.delete(i);
+      $("rematch").disabled = !selectedRows.size;
+    };
+    row.insertCell().append(box);
+    row.insertCell().textContent = name;
+    for (const v of [a[i], b[i]])
+      row.insertCell().textContent = Number.isFinite(v) ? v.toFixed(1) : "—";
+    row.insertCell().textContent = enabled
+      ? (i < 6 && suggest[i] > 0 ? "+" : "") +
+        suggest[i].toFixed(1) +
+        [" dB", " dB", " dB", " dB", " dB", " dB", "%", ":1", " LU", " dB"][i]
+      : "—";
+    row.insertCell().textContent = Number.isFinite(d[i])
+      ? d[i].toFixed(1)
+      : "—";
+  });
+  $("allMeasures").disabled = $("noMeasures").disabled = !enabled;
+  $("rematch").disabled = !enabled || !selectedRows.size;
+}
+$("allMeasures").onclick = () => {
+  metrics.forEach((_, i) => selectedRows.add(i));
+  table();
+};
+$("noMeasures").onclick = () => {
+  selectedRows.clear();
+  table();
+};
+function previewAudio(id, buffer) {
+  const player = $(id);
+  player.pause();
+  if (player.src) URL.revokeObjectURL(player.src);
+  player.removeAttribute("src");
+  player.hidden = !buffer;
+  if (buffer) player.src = URL.createObjectURL(encode(buffer, "wav"));
+}
+function listenOff() {
+  $("original").pause();
+  $("result").pause();
+}
+for (const id of ["original", "result"])
+  $(id).onplay = () => {
+    stop();
+    $(id === "original" ? "result" : "original").pause();
+  };
+$("halt").onclick = () => {
+  listenOff();
+  stop();
+  offset = 0;
+};
+function rendered(buffer) {
+  masterProfile = fingerprint(buffer);
+  previewAudio("result", buffer);
+  $("renderInfo").textContent =
+    masterProfile.lufs.toFixed(1) +
+    " LUFS · " +
+    masterProfile.peak.toFixed(1) +
+    " dBFS peak";
+  table();
+}
+async function inspectSource() {
+  const id = ++sourceId;
+  sourceProfile = null;
+  masterProfile = null;
+  invalidate();
+  table();
+  $("drop").querySelector("span").textContent = projectBackup
+    ? "Save or export before returning to the project."
+    : "Drop a song here or choose Upload track. Audio stays on this device.";
+  $("sourceName").textContent = projectBackup
+    ? tracks[0].name
+    : "Project mix · " + $("project").textContent;
+  $("useProject").classList.toggle("active", !projectBackup);
+  $("sourceStats").textContent = "";
+  $("advice").textContent = "Measuring source…";
+  previewAudio("original", null);
+  try {
+    if (!tracks.length)
+      throw Error("Upload a track or add audio to your arrangement.");
+    const audio = await render(tracks, masterDefaults(), length());
+    if (id !== sourceId) return;
+    sourceProfile = fingerprint(audio);
+    previewAudio("original", audio);
+    const { lufs, peak, regions, correlation } = sourceProfile;
+    $("sourceStats").textContent =
+      lufs.toFixed(1) + " LUFS　" + peak.toFixed(1) + " dBFS";
+    const notes = [];
+    if (peak >= 0) notes.push("Peaks reach full scale. Reduce input gain.");
+    if (regions[4] > -12)
+      notes.push("Strong energy below 32 Hz. Check the rumble cut.");
+    if (regions[5] > -5) notes.push("Low mids dominate. Try a gentle mud cut.");
+    if (correlation < 0)
+      notes.push("Negative correlation. Check mono playback.");
+    $("advice").textContent =
+      notes.join(" ") ||
+      "No strong imbalance detected. Listen to the quietest and loudest sections before exporting.";
+    table();
+  } catch (e) {
+    if (id === sourceId) $("advice").textContent = e.message;
+  }
+}
+function restoreProject() {
+  if (!projectBackup) return;
+  tracks = projectBackup.tracks;
+  selected = projectBackup.selected;
+  Object.assign(master, projectBackup.master);
+  $("prompt").value = projectBackup.prompt;
+  reference = projectBackup.reference;
+  projectBackup = null;
+  undo = null;
+  promptBase = null;
+  bypass = false;
+  describeReference();
+  refreshMaster();
+  draw();
+}
+async function uploadSong(file) {
+  const token = ++sourceId;
+  const audio = await decode(file);
+  if (token !== sourceId || $("lab").hidden) return;
+  $("halt").click();
+  projectBackup ??= {
+    tracks,
+    selected,
+    master: { ...master },
+    prompt: $("prompt").value,
+    reference,
+  };
+  tracks = [];
+  add(file.name, audio);
+  undo = null;
+  resetSessionMaster();
+  draw();
+  await inspectSource();
+}
+files("upload", uploadSong);
+$("drop").ondragover = (e) => e.preventDefault();
+$("drop").ondrop = (e) => {
+  e.preventDefault();
+  if (e.dataTransfer.files[0]) uploadSong(e.dataTransfer.files[0]);
+};
+$("useProject").onclick = () => {
+  $("halt").click();
+  restoreProject();
+  inspectSource();
+};
+function switchView(view) {
+  if (recorder || capture)
+    return msg("Finish recording before switching workspace");
+  listenOff();
+  if (view !== "jump") {
+    sourceId++;
+    requestId++;
+    sourceProfile = null;
+    previewAudio("original", null);
+    previewAudio("result", null);
+  }
+  if (view !== "jump" && projectBackup) {
+    stop();
+    offset = 0;
+    restoreProject();
+  }
+  document.querySelector(".layout").hidden = view !== "arrange";
+  $("mixView").hidden = view !== "mixer";
+  $("lab").hidden = view !== "jump";
+  for (const name of ["arrange", "mixer", "jump"])
+    $(name).classList.toggle("active", view === name);
+  $("record").disabled = view !== "arrange";
+  if (view === "jump") inspectSource();
+  if (view === "arrange") draw();
+  if (view === "mixer") {
+    $("strips").replaceChildren();
+    tracks.forEach((track, i) => {
+      const panel = document.createElement("section"),
+        heading = document.createElement("h2"),
+        fields = document.createElement("div");
+      heading.textContent = track.name;
+      heading.style.color = colors[i % colors.length];
+      fields.id = "strip" + i;
+      panel.append(heading, fields);
+      $("strips").append(panel);
+      controls(fields.id, track);
+      for (const key of ["mute", "solo"]) {
+        const btn = document.createElement("button");
+        btn.textContent = key;
+        btn.classList.toggle("active", track[key]);
+        btn.onclick = () => {
+          track[key] = !track[key];
+          btn.classList.toggle("active", track[key]);
+          update();
+          invalidate();
+        };
+        panel.append(btn);
+      }
+    });
+    if (!tracks.length)
+      $("strips").textContent = "Add tracks in Arrange to start mixing.";
+  }
+  window.scrollTo(0, 0);
+}
+for (const name of ["arrange", "mixer", "jump"])
+  $(name).onclick = () => switchView(name);
+function summarize() {
+  const m = master;
+  const db = (n) => (n > 0 ? "+" : "") + Number(n.toFixed(1)) + " dB";
+  $("summary").textContent = [
+    "Bass " + db(m.low),
+    "Body " + db(m.body),
+    "Presence " + db(m.mid),
+    "Air " + db(m.high),
+    m.threshold === 0
+      ? "Compression off"
+      : m.ratio.toFixed(1) + ":1 compression",
+    m.rumble + " Hz low cut",
+    m.saturation + "% saturation",
+    Math.round(m.width) + "% width",
+    m.target.toFixed(1) + " LUFS",
+    m.protect ? m.ceiling.toFixed(1) + " dBFS ceiling" : "Soft clip off",
+    m.customGain ? m.customHz + " Hz " + m.customGain + " dB" : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+function fromPrompt() {
+  for (const button of $("recipes").children)
+    button.classList.toggle(
+      "active",
+      presets[button.textContent] === $("prompt").value,
+    );
+  const changes = parsePrompt($("prompt").value);
+  if (!Object.keys(changes).length) {
+    $("summary").textContent =
+      "Try a preset or a command such as “boost bass 3 dB”.";
+    return false;
+  }
+  promptBase ??= { ...master };
+  applyMaster(
+    { ...promptBase, ...changes, protect: true },
+    "Prompt settings applied",
+  );
+  return true;
+}
+$("prompt").oninput = fromPrompt;
+$("restorePrompt").onclick = fromPrompt;
+for (const [name, text] of Object.entries(presets)) {
+  const button = document.createElement("button");
+  button.textContent = name;
+  button.onclick = () => {
+    $("prompt").value = text;
+    fromPrompt();
+  };
+  $("recipes").append(button);
+}
 document.querySelector("form").onsubmit = (e) => {
   e.preventDefault();
-  applyMaster(promptSettings($("prompt").value), "Master settings applied");
+  if (fromPrompt()) analyze(true);
+};
+$("full").onclick = () => analyze(true);
+$("focusMode").onchange = () =>
+  applyMaster({ focusMode: $("focusMode").value }, "Focus mode updated");
+$("notchHz").onchange = () => {
+  if ($("notchHz").reportValidity())
+    applyMaster({ notchHz: +$("notchHz").value }, "Notch frequency updated");
 };
 async function analyze(normalize) {
   const version = revision,
@@ -610,9 +977,9 @@ async function analyze(normalize) {
     if (!tracks.length) throw Error("Add audio before analyzing");
     $("report").textContent = "Measuring full mix…";
     if (normalize) settings.protect = true;
-    let stats;
+    let stats, mix;
     for (let pass = 0; pass < 4; pass++) {
-      const mix = await render(tracks, settings, length());
+      mix = await render(tracks, settings, length());
       if (version !== revision) return;
       stats = measure(mix);
       if (!Number.isFinite(stats.lufs))
@@ -631,6 +998,7 @@ async function analyze(normalize) {
       settings.volume = gain;
     }
     if (normalize) applyMaster(settings, "Target processing complete");
+    rendered(mix);
     const error = Math.abs(settings.target - stats.lufs);
     displayStats(
       stats,
@@ -653,14 +1021,14 @@ $("normalize").onclick = () => analyze(true);
 let reference,
   requestId = 0;
 function currentCuts() {
-  const { rumble, mudHz, mudCut, reject } = master;
-  return { rumble, mudHz, mudCut, reject };
+  const { rumble, mudHz, mudCut, reject, notchHz, depth } = master;
+  return { rumble, mudHz, mudCut, reject, notchHz, depth };
 }
 function renderCuts() {
   $("clean").replaceChildren();
-  slider($("clean"), master, "rumble", "Rumble Hz", 0, 150, 1);
+
   slider($("clean"), master, "mudHz", "Mud Hz", 120, 650, 1);
-  slider($("clean"), master, "mudCut", "Depth dB", 0, 36, 0.5);
+
   $("cuts").replaceChildren();
   master.reject.forEach(({ hz, span }, i) => {
     const button = document.createElement("button");
@@ -694,17 +1062,27 @@ $("reject").onclick = () => {
   addNotch(+$("hz").value, +$("span").value);
 };
 $("flat").onclick = () =>
-  applyMaster(cleanDefaults(), "Frequency cuts cleared");
+  applyMaster({ ...cleanDefaults(), depth: 0 }, "Frequency cuts cleared");
 $("sub").onclick = () => applyMaster({ rumble: 30 }, "High-pass enabled");
 $("box").onclick = () => applyMaster({ mudHz: 300, mudCut: 6 }, "Mud reduced");
 for (const hz of [50, 60]) $("hum" + hz).onclick = () => addNotch(hz, 3);
 $("blend").oninput = () => {
+  table();
   $("strength").textContent = $("blend").value + "%";
 };
 $("rematch").onclick = () => matchReference(reference);
 function describeReference() {
   $("referenceTools").hidden = !reference;
-  if (!reference) return;
+  if (reference && !reference.regions) {
+    $("referenceInfo").textContent =
+      "Reload your reference to measure the six bands.";
+    return;
+  }
+  if (!reference) {
+    $("referenceInfo").textContent =
+      "Choose a finished song to guide the master.";
+    return;
+  }
   const { name, lufs, peak, rms, correlation } = reference;
   $("referenceInfo").textContent =
     name +
@@ -736,46 +1114,64 @@ files("ref", async (f) => {
   if (id !== requestId) return;
   reference = { name: f.name, ...fingerprint(buffer) };
   describeReference();
-  await matchReference(reference);
+  table();
+  msg("Reference analyzed · choose measurements and apply selected");
 });
 async function matchReference(candidate) {
+  if (!candidate || !sourceProfile || !selectedRows.size) return;
   const version = revision,
     id = ++requestId;
   const amount = +$("blend").value / 100;
-  const base = { ...masterDefaults(), ...currentCuts() };
+  const values = proposal(),
+    plan = fit(sourceProfile, candidate, amount);
+  const settings = { ...master, regionGains: [...master.regionGains] };
+  for (const i of selectedRows) {
+    if (i < 4) settings[["low", "body", "mid", "high"][i]] = values[i];
+    else if (i < 6) settings.regionGains[i - 4] = values[i];
+    if (i === 6) settings.width = plan.width;
+    if (i === 7)
+      Object.assign(settings, { ratio: plan.ratio, threshold: plan.threshold });
+    if (i === 8)
+      Object.assign(settings, { target: plan.target, volume: plan.volume });
+    if (i === 9)
+      Object.assign(settings, { ceiling: plan.ceiling, protect: amount > 0 });
+  }
   $("rematch").disabled = true;
-  $("comparison").textContent = "Analyzing mix…";
   try {
-    const original = fingerprint(await render(tracks, base, length()));
-    const settings = { ...base, ...fit(original, candidate, amount) };
-    let stats;
+    let audio, stats;
     for (let pass = 0; pass < 4; pass++) {
+      $("comparison").textContent = "Matching selected settings…";
+      audio = await render(tracks, settings, length());
       if (version !== revision || id !== requestId) return;
-      $("comparison").textContent = "Matching loudness · pass " + (pass + 1);
-      stats = measure(await render(tracks, settings, length()));
+      stats = measure(audio);
       const error = settings.target - stats.lufs;
-      if (!Number.isFinite(error))
-        throw Error("No measurable output after processing");
-      if (pass === 3 || Math.abs(error) < 0.1 || !amount) break;
-      const volume = Math.max(-60, Math.min(12, settings.volume + error));
-      if (volume === settings.volume) break;
-      settings.volume = volume;
+      if (!Number.isFinite(error)) throw Error("No measurable output");
+      if (!selectedRows.has(8) || pass === 3 || Math.abs(error) < 0.1) break;
+      settings.volume = Math.max(-60, Math.min(12, settings.volume + error));
     }
-    if (version !== revision || id !== requestId) return;
     applyMaster(settings, "Matched reference · " + candidate.name);
+    rendered(audio);
     displayStats(
       stats,
-      "Measured master · " + Math.round(amount * 100) + "% reference strength",
+      "Measured master · " + selectedRows.size + " reference settings applied",
     );
-    $("matchEq").open = true;
   } catch (e) {
     $("comparison").textContent = e.message;
-    msg(e.message);
   } finally {
-    if (id === requestId) $("rematch").disabled = false;
+    table();
   }
 }
 function resetSessionMaster(settings = {}) {
+  sourceId++;
+  sourceProfile = null;
+  masterProfile = null;
+  promptBase = null;
+  $("prompt").value = "";
+  for (const button of $("recipes").children) button.classList.remove("active");
+  $("referenceInfo").textContent =
+    "Choose a finished song to guide the master.";
+  $("ref").value = "";
+
   undo = null;
   bypass = false;
   Object.assign(master, masterDefaults(), settings);
@@ -810,11 +1206,13 @@ $("fresh").onclick = () => {
   if (!confirm("Clear this session? Save first to keep your audio.")) return;
   stop();
   offset = 0;
+  projectBackup = null;
   tracks = [];
   selected = null;
   resetSessionMaster();
   update();
   $("project").textContent = "Untitled";
+  switchView("arrange");
   draw();
 };
 $("save").onclick = () => {
@@ -867,6 +1265,7 @@ files("open", async (f) => {
   if (pos !== data.byteLength) throw Error("Invalid session");
   stop();
   offset = 0;
+  projectBackup = null;
   tracks = loaded;
   selected = tracks[0];
   rows = session.rows;
@@ -878,6 +1277,8 @@ files("open", async (f) => {
   describeReference();
   update();
   $("project").textContent = f.name;
+  if (!$("mixView").hidden) switchView("mixer");
+  if (!$("lab").hidden) inspectSource();
   grid();
   draw();
 });

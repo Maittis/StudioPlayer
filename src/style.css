@@ -413,3 +413,203 @@ summary {
 #referenceInfo {
   overflow-wrap: anywhere;
 }
+[hidden] {
+  display: none !important;
+}
+.transport {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: #101116;
+  gap: 6px;
+}
+#tabs button {
+  background: transparent;
+  color: #b1b4c3;
+  font-size: 15px;
+}
+#tabs button.active,
+#recipes .active,
+#useProject.active {
+  background: #23262f;
+  color: var(--green);
+}
+#lab {
+  max-width: 1376px;
+  margin: 32px auto;
+}
+#lab h1 {
+  font-size: 28px;
+  letter-spacing: -1px;
+  margin: 0 0 4px;
+}
+#lab h2 {
+  font-size: 20px;
+}
+#lab h3 {
+  font-size: 16px;
+  margin-top: 28px;
+}
+#lab section {
+  margin: 0;
+  background: #191a21;
+  padding: clamp(14px, 1.7vw, 30px);
+  min-width: 0;
+}
+#lab p,
+#drop span {
+  color: #a9acbc;
+  font-size: 15px;
+  line-height: 1.6;
+  letter-spacing: 0;
+}
+#lab #drop,
+.masterRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+#lab #drop {
+  padding: 21px;
+  gap: 15px;
+  margin-bottom: 20px;
+}
+#sourceName {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.desk {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+#lab button,
+#lab label {
+  padding: 11px 15px;
+  font-size: 14px;
+  border: 1px solid var(--line);
+  background: transparent;
+}
+#lab .green {
+  background: #75e9c6;
+  color: #061d19;
+}
+#lab .active {
+  border-color: var(--green);
+  color: var(--green);
+}
+#lab #summary,
+#sourceStats {
+  color: #75e9c6;
+  font-weight: 600;
+}
+#sourceStats {
+  font-size: 26px;
+}
+#lab form,
+#lab #master,
+#lab #clean {
+  display: block;
+}
+#lab textarea,
+#lab #ref,
+#focusMode {
+  display: block;
+  background: #101116;
+  color: white;
+  border: 1px solid #373a46;
+  width: 100%;
+  border-radius: 8px;
+  padding: 12px;
+  font: 15px/1.5 system-ui;
+}
+#lab textarea {
+  resize: vertical;
+}
+#lab audio {
+  width: 100%;
+}
+#lab hr {
+  border: 0;
+  border-top: 1px solid #32343e;
+  margin: 30px 0;
+}
+#lab .control {
+  grid-template-columns: 145px minmax(0, 1fr) 72px;
+  font-size: 14px;
+  margin: 23px 0;
+  color: #a9acbc;
+}
+#lab .control span {
+  color: white;
+  font: 600 13px system-ui;
+}
+#lab .control input {
+  accent-color: #75e9c6;
+}
+#lab #bands {
+  display: block;
+}
+#lab #referenceTools {
+  background: transparent;
+  padding: 0;
+}
+.scrollTable {
+  overflow-x: auto;
+}
+#lab table {
+  font-size: 13px;
+  width: 100%;
+  border-collapse: collapse;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+#lab td,
+#lab th {
+  padding: 13px 6px;
+  white-space: nowrap;
+  border-bottom: 1px solid #32343e;
+}
+#lab td:nth-child(2),
+#lab th:nth-child(2) {
+  text-align: left;
+}
+#lab td:nth-child(5) {
+  color: var(--green);
+}
+#lab input[type="checkbox"] {
+  accent-color: var(--green);
+}
+#strips {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+  gap: 12px;
+}
+#strips h2 {
+  overflow-wrap: anywhere;
+}
+footer {
+  z-index: 6;
+}
+@media (max-width: 1100px) {
+  .desk {
+    grid-template-columns: 1fr;
+  }
+  .transport {
+    position: static;
+  }
+  #lab .control {
+    grid-template-columns: 105px minmax(0, 1fr) 58px;
+    font-size: 12px;
+  }
+  #lab .control span {
+    font-size: 11px;
+  }
+  #lab .rack {
+    padding: 8px;
+  }
+  #lab #meters {
+    grid-template-columns: 1fr 1fr;
+  }
+}

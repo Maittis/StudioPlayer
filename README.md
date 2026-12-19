@@ -6,7 +6,7 @@ Run with Node 24 using `npm ci`, then `npm run dev`. Microphone and Web MIDI req
 - Choose the requested input count before recording. Each exposed channel becomes a mono PCM track when you finish. Browser and driver constraints can reduce the count. Use headphones. Measure and adjust overdub alignment manually for device latency.
 - Set BPM before adding a pattern. Add 4 bars prints the grid at that tempo. Existing clips retain their timing. Capture notes prints the triangle instrument from MIDI or the screen keyboard to audio.
 - Tune mono uses the first channel, autocorrelation and overlap-add correction to the nearest equal-tempered semitone. Use isolated vocals, not full mixes. Save a copy before processing.
-- Mix bus prompts use the listed local keywords. Load reference automatically fits the mix. Match % controls strength when you click Master like reference. The project saves the measured profile and corrections without embedding the reference audio. Check headroom before export. Analysis displays the downmixed signal, not true peak or integrated LUFS.
+- Mix bus prompts use the listed local keywords. Load a reference, select individual measurements and use Apply selected. Match % scales the correction. The project saves the measured profile and corrections without embedding the reference audio. Check headroom before export. Analysis displays the downmixed signal, not true peak or integrated LUFS.
 - Save downloads a .studio project with PCM audio and mixer settings. Work is held in memory until saved. Large projects and MP3 encoding can exhaust mobile memory. Open trusted project files only.
 
 ## Tests and packaging
@@ -21,13 +21,15 @@ MP3 encoding uses @breezystack/lamejs under LGPL. See public/NOTICE.txt. To repl
 
 ## Mastering
 
-Use Mastering in the header to jump to the stereo bus. Choose a preset or combine local prompt keywords. Bypass compares the original mix during playback and always leaves export processing enabled. Width scales the stereo side signal. A mono source stays mono. Soft clip applies a nonlinear knee before the selected sample ceiling. It cannot guarantee intersample or post-MP3 true peaks.
+Choose Master for the stereo bus. Upload track temporarily replaces the monitoring source. Save or export that track before switching to Project mix, Arrange or Mixer, which restore your arrangement. Original audio and Mastered track are separately playable WAV previews. The original preview is a 16-bit render, so overloaded signals can clip. Analysis uses floating-point audio.
+
+The local assistant accepts commands such as “Boost bass 4 dB, cut 440 Hz by 2 dB, widen stereo, target -12 LUFS”. Settings update during typing. Apply and master reapplies the prompt. Master full song renders from the current controls. Vocal focus adjusts presence at 2.35 kHz in the mid channel or full stereo signal. Center bass attenuates side information at low frequencies. Saturation uses a nonlinear waveshaper. Bypass compares the original mix during playback and always leaves export processing enabled. Width scales the stereo side signal. A mono source stays mono. Soft clip applies a nonlinear knee before the selected sample ceiling. It cannot guarantee intersample or post-MP3 true peaks.
 
 Analyze mix renders the full master, measuring gated K-weighted integrated loudness, sample peak, RMS and stereo correlation. Master to target enables soft clipping and iterates gain up to four renders. Check the actual result. Extreme targets can exceed available gain or cause distortion. The target labels are starting points. Undo master restores one previous adjustment. Save the project to retain processing settings.
 
 ### Matching and cleanup
 
-Start a new session and import your mix, or use the current arrangement. Load reference measures integrated loudness, peak, crest factor, stereo side-to-mid ratio and ten relative octave-band energies. It fits a new master from the clean mix, preserving the manual cleanup filters. Compression estimates excess crest factor. Gain iterates up to four times. Comparison shows measured differences after matching, analysis and decoding exports. A stereo file cannot reveal the source plug-ins or make a mono mix stereo. EQ, width and gain have limits. Matching cannot make different arrangements identical.
+Start a new session and import your mix, or use the current arrangement. Load reference measures integrated loudness, peak, crest factor, stereo side-to-mid ratio and ten relative octave-band energies. The six displayed spectral ranges use power accumulated directly from FFT bins. Apply selected sets the chosen controls only. Compression estimates excess peak-to-loudness ratio. Other controls can still affect the measured result. Gain iterates up to four times. Comparison shows measured differences after matching, analysis and decoding exports. A stereo file cannot reveal the source plug-ins or make a mono mix stereo. EQ, width and gain have limits. Matching cannot make different arrangements identical.
 
 Use Frequency cleanup for non-destructive rumble filtering, mud attenuation and up to six notches. Width is nominal for a single stage. Each notch cascades four stages for stronger rejection. Clear cuts resets these filters. The master bypass does not undo edits printed into individual tracks.
 
