@@ -24,3 +24,38 @@ test("assistant locates late sibilance and recommends real de-essing", () => {
   assert.equal(plan.essHz, 7200);
   assert.ok(!plan.mudCut);
 });
+import { character, characterDefaults, units } from "./src/signature.js";
+import { processMaster } from "./src/plugins.js";
+test("signature modules each change PCM and give identical block and full passes", () => {
+  const input = () =>
+    audio(
+      (t, c) =>
+        0.45 * Math.sin(t * 377 + c) +
+        0.2 * Math.sin(t * 15100) +
+        0.2 * Math.sin(t * 41000),
+    );
+  for (const [key] of units.slice(0, 5)) {
+    const a = input(),
+      b = input(),
+      s = { ...characterDefaults(), [key]: true };
+    processMaster(a, s);
+    assert.notDeepEqual(a.getChannelData(0), b.getChannelData(0));
+    const stage = character(44100);
+    stage.configure(s);
+    for (let j = 0; j < b.length; j += 128)
+      stage.process(
+        b.getChannelData(0).subarray(j, j + 128),
+        b.getChannelData(1).subarray(j, j + 128),
+      );
+    for (const i of [0, 1]) {
+      assert.deepEqual(a.getChannelData(i), b.getChannelData(i));
+      assert.ok(b.getChannelData(i).every(Number.isFinite));
+    }
+  }
+});
+test("vocal clarity preserves pure side content", () => {
+  const b = audio((t, i) => (i ? -1 : 1) * Math.sin(t * 15000) * 0.3);
+  const before = b.getChannelData(0).slice();
+  processMaster(b, { ...characterDefaults(), clarity: true });
+  assert.deepEqual(before, b.getChannelData(0));
+});

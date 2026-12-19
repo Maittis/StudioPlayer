@@ -1,3 +1,4 @@
+import { characterDefaults } from "./signature.js";
 import { finish, finishingDefaults } from "./finishing.js";
 import { wav, limitPeaks } from "./delivery.js";
 import { rackDefaults, processMaster } from "./plugins.js";
@@ -57,7 +58,7 @@ export const masterDefaults = () => ({
   ...corrections(),
   ...rackDefaults(),
   ...finishingDefaults(),
-  tpEnabled: false,
+  ...characterDefaults(),
   tpFactor: 4,
   shapeFactor: 1,
   tpCeiling: -1,

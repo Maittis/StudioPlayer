@@ -1364,3 +1364,24 @@ dialog {
     height: 180px;
   }
 }
+#colors {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 305px), 1fr));
+  gap: 12px;
+}
+#colors .steel:nth-child(3n + 2) {
+  --ink: #7ceccc;
+}
+#colors .steel:nth-child(3n) {
+  --ink: #a7bfff;
+}
+#colors .enabled .plugTitle:after {
+  background: var(--ink);
+  box-shadow: 0 0 9px var(--ink);
+}
+#lab #colors p {
+  font-size: 13px;
+  color: #d2d6dd;
+  margin: 10px 0;
+  min-height: 44px;
+}

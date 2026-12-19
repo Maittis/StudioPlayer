@@ -57,7 +57,9 @@ export function monitorChain(
   transform,
   findPeaks,
   meter,
+  makeCharacter,
 ) {
+  let tone = makeCharacter?.(rate);
   let qc = meter(rate);
   let rack = makeRack(rate),
     bank = makeBands(rate);
@@ -107,6 +109,7 @@ export function monitorChain(
     configure(s) {
       if (s.playId !== settings?.playId) {
         qc = meter(rate);
+        tone = makeCharacter?.(rate);
         rack = makeRack(rate);
         bank = makeBands(rate);
         signature = null;
@@ -115,6 +118,7 @@ export function monitorChain(
         a.fill(0);
         b.fill(0);
       }
+      tone?.configure(s);
       bank.configure(s);
       rack.configure(s);
       ms = s.msEq && midSide(s);
@@ -146,6 +150,7 @@ export function monitorChain(
         scan(L, R);
         for (const cut of cuts) cut.process(L, R);
       }
+      tone?.process(L, R);
       rack.process(L, R, L, R);
       if (tp) tp(L, R);
       qc.add(L, R);

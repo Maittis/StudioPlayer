@@ -1,3 +1,4 @@
+import { character } from "./signature.js";
 import { monitorChain, liveLimit, qualityMeter } from "./monitor.js";
 import { kernel } from "./delivery.js";
 import { toneFactory, findPeaks } from "./finishing.js";
@@ -174,6 +175,9 @@ export function createProcessor(rate) {
   return { configure, process, read };
 }
 export function processMaster(buffer, master) {
+  const stage = character(buffer.sampleRate);
+  stage.configure(master);
+  stage.process(buffer.getChannelData(0), buffer.getChannelData(1));
   const settings = rackSettings(master);
   if (settings.rackBypass || !plugins.some((p) => settings[p.key]))
     return [0, 0, 0, 0];
@@ -185,7 +189,7 @@ export function processMaster(buffer, master) {
   return dsp.read();
 }
 export async function liveRack(context, input, output, master, onMeter) {
-  const code = `const createDSP=rate=>(${monitorChain.toString()})(rate,${[createProcessor, six, toneFactory, liveLimit, kernel, transform, findPeaks, qualityMeter].map((fn) => fn.toString()).join(",")});
+  const code = `const createDSP=rate=>(${monitorChain.toString()})(rate,${[createProcessor, six, toneFactory, liveLimit, kernel, transform, findPeaks, qualityMeter, character].map((fn) => fn.toString()).join(",")});
  class StudioRack extends AudioWorkletProcessor{
  constructor(options){
  super();this.dsp=createDSP(sampleRate);this.dsp.configure(options.processorOptions);this.frames=0
@@ -231,6 +235,7 @@ export function legacyRack(context, input, output, master, onMeter) {
       transform,
       findPeaks,
       qualityMeter,
+      character,
     );
   dsp.configure(master);
   let ticks = 0;

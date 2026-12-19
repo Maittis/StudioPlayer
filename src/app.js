@@ -1,3 +1,4 @@
+import { units } from "./signature.js";
 import { points } from "./reference.js";
 import { studioView } from "./visual.js";
 import { diagnose, coachUI } from "./coach.js";
@@ -1030,7 +1031,44 @@ function recommend() {
     .join(" · ");
 }
 
+function signatureUI() {
+  const rack = $("colors");
+  rack.replaceChildren();
+  for (const [key, name, note, controls] of units) {
+    const card = document.createElement("article");
+    card.className = "steel";
+    card.innerHTML =
+      '<div class="plugTitle"><b></b><button></button></div><p></p><div class="dialRow"></div>';
+    card.querySelector("b").textContent = name;
+    card.querySelector("p").textContent = note;
+    const b = card.querySelector("button");
+    b.textContent = master[key] ? "On" : "Off";
+    b.id = "color-" + key;
+    b.setAttribute("aria-label", name);
+    b.setAttribute("aria-pressed", master[key]);
+    card.classList.toggle("enabled", !!master[key]);
+    b.onclick = () =>
+      applyMaster(
+        {
+          [key]: !master[key],
+          ...(key === "tpEnabled" && !master[key]
+            ? { protect: false, limit: false }
+            : {}),
+        },
+        name + " updated",
+      );
+    for (const [id, title, min, max, step] of controls) {
+      slider(card.lastChild, master, id, title, min, max, step);
+      const input = card.lastChild.lastChild.querySelector("input");
+      input.setAttribute("aria-label", name + " " + title);
+      if (key === "tpEnabled")
+        input.addEventListener("input", () => ($(id).value = input.value));
+    }
+    rack.append(card);
+  }
+}
 function refreshMaster() {
+  signatureUI();
   visual.sync();
   finishingUI();
   for (const key of finalKeys) {
@@ -1530,7 +1568,7 @@ async function analyze(normalize) {
   try {
     if (!tracks.length) throw Error("Add audio before analyzing");
     $("report").textContent = "Measuring full mix…";
-    if (normalize) settings.protect = true;
+    if (normalize && !settings.tpEnabled) settings.protect = true;
     let stats, mix;
     for (let pass = 0; pass < 4; pass++) {
       mix = await render(tracks, settings, length());

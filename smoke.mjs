@@ -223,6 +223,9 @@ try {
   await page.click("#toggle-resonance");
   await page.click("#stage-msEq summary");
   await page.click("#toggle-msEq");
+  for (const key of ["tube", "tape", "enhance", "clarity", "exciter"])
+    await page.click("#color-" + key);
+  assert.equal(await page.locator("#colors .enabled").count(), 6);
   await page.check("#linearEQ");
   await page.selectOption("#tpFactor", "8");
   await page.selectOption("#shapeFactor", "2");
