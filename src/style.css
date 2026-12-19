@@ -783,3 +783,26 @@ footer {
     flex-basis: 100%;
   }
 }
+#presetButtons {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+#lab #presetButtons button {
+  background: #212932;
+  color: #b9f6e5;
+  border: 1px solid #3b5a57;
+  padding: 12px 4px;
+}
+#lab #presetButtons button[aria-pressed="true"] {
+  background: var(--green);
+  color: #102720;
+}
+@media (max-width: 760px) {
+  #presetButtons {
+    grid-template-columns: 1fr 1fr;
+  }
+  #lab #presetButtons button {
+    font-size: 13px;
+  }
+}

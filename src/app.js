@@ -565,8 +565,17 @@ function meterRack(values) {
 }
 let alternateRack = null;
 function initPresets() {
-  for (const preset of chains)
+  for (const preset of chains) {
     $("rackPreset").add(new Option(preset.name, preset.name));
+    const button = document.createElement("button");
+    button.textContent = preset.name;
+    button.title = preset.description;
+    button.onclick = () => {
+      $("rackPreset").value = preset.name;
+      $("rackPreset").dispatchEvent(new Event("change"));
+    };
+    $("presetButtons").append(button);
+  }
   $("rackPreset").onchange = (e) => {
     const preset = chains.find((p) => p.name === e.target.value);
     if (!preset) return;
@@ -588,7 +597,7 @@ function initPresets() {
 function presetSelector(plugin) {
   const select = document.createElement("select");
   select.setAttribute("aria-label", plugin.name + " preset");
-  select.add(new Option("Choose preset", ""));
+  select.add(new Option("Choose plug-in preset", ""));
   select.options[0].disabled = true;
   for (const name of Object.keys(banks[plugin.key]))
     select.add(new Option(name, name));
@@ -609,6 +618,8 @@ function syncPresets() {
     ? "Custom rack"
     : "Choose a rack preset";
   select.value = chain?.name ?? "";
+  for (const button of $("presetButtons").children)
+    button.setAttribute("aria-pressed", button.textContent === select.value);
   $("rackNote").textContent =
     chain?.description ??
     (active
@@ -625,7 +636,7 @@ function syncPresets() {
   rackCards.forEach(({ selector }, i) => {
     const name = choices[i];
     selector.options[0].textContent =
-      name === "Custom" ? "Custom settings" : "Choose preset";
+      name === "Custom" ? "Custom settings" : "Choose plug-in preset";
     selector.value = name && name !== "Custom" ? name : "";
   });
 }

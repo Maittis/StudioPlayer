@@ -24,7 +24,9 @@ try {
   await page.goto(server.resolvedUrls.local[0]);
   await page.click("#openRack");
   assert.equal(await page.locator("#rackGrid article:visible").count(), 4);
-  await page.selectOption("#rackPreset", "Afrobeats");
+  assert.equal(await page.locator("#presetButtons button:visible").count(), 10);
+  await page.getByRole("button", { name: "Afrobeats", exact: true }).click();
+  assert.equal(await page.inputValue("#rackPreset"), "Afrobeats");
   assert.equal(await page.inputValue("#plug-attackDb"), "2");
   await page.click("#rackStore");
   await page.selectOption("#rackPreset", "Acoustic");
