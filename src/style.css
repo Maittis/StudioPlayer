@@ -1305,3 +1305,16 @@ dialog {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+#lab #coach {
+  margin-bottom: 20px;
+}
+#coachName,
+#review button {
+  color: var(--green);
+}
+#coach details {
+  margin: 14px 0;
+}
+#fixStatus {
+  margin-left: 10px;
+}

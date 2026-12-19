@@ -1,3 +1,4 @@
+import { diagnose, coachUI } from "./coach.js";
 import { profiles, adapt } from "./profiles.js";
 import { blindTest } from "./blind.js";
 import { qualityText, scanQuality } from "./monitor.js";
@@ -1059,6 +1060,7 @@ function refreshMaster() {
   update();
 }
 function invalidate() {
+  $("fixStatus").textContent = "";
   if (masterProfile && !runningProfile) previewProfile();
   $("masterCheck").textContent = "";
   $("processReport").textContent = "";
@@ -1277,6 +1279,7 @@ function rendered(buffer) {
   table();
 }
 async function inspectSource() {
+  coachUI(null);
   const id = ++sourceId;
   sourceProfile = null;
   recommend();
@@ -1301,6 +1304,20 @@ async function inspectSource() {
     if (id !== sourceId) return;
     $("sourceCheck").textContent = "Source · " + scanQuality(audio);
     sourceProfile = fingerprint(audio);
+    coachUI(diagnose(audio, sourceProfile), async (plan) => {
+      if (id !== sourceId) return;
+      applyMaster(
+        { ...masterDefaults(), ...plan },
+        "Assistant settings applied",
+      );
+      const prior = undo;
+      $("fixStatus").textContent = "Rendering…";
+      await analyze(true);
+      if (id !== sourceId) return;
+      if (masterProfile) undo = prior;
+      $("fixStatus").textContent =
+        $("report").textContent + " · " + $("lufs").textContent;
+    });
     recommend();
     previewAudio("original", audio);
     const { lufs, peak, regions, correlation } = sourceProfile;
