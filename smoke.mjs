@@ -23,7 +23,36 @@ try {
   page.on("dialog", (d) => d.accept());
   await page.goto(server.resolvedUrls.local[0]);
   await page.click("#jump");
-  await page.getByRole("button", { name: "Vocal focus" }).click();
+  for (const key of ["bassComp", "deEss", "punch", "limit"])
+    await page.click("#enable-" + key);
+  await page.locator("#plug-driveDb").fill("9");
+  await page.locator("#plug-limitDb").fill("-6");
+  await page.click("#play");
+  await page.waitForFunction(() =>
+    Array.from(document.querySelectorAll("#rackGrid meter")).every(
+      (m) => m.value > 0,
+    ),
+  );
+  await page.click("#halt");
+  await page.click("#rackBypass");
+  assert.equal(await page.getAttribute("#rackBypass", "aria-pressed"), "true");
+  await page.click("#rackBypass");
+  const withPlugins = await file("save");
+  await page.click("#rackReset");
+  await page.setInputFiles("#open", withPlugins);
+  await page.waitForFunction(
+    () => document.getElementById("rackCount").textContent === "4 / 4 active",
+  );
+  assert.equal(await page.inputValue("#plug-limitDb"), "-6");
+  await page.click("#finishMaster");
+  const limited = await fs.readFile(await file("wav"));
+  let rackPeak = 0;
+  for (let i = 44; i < limited.length; i += 2)
+    rackPeak = Math.max(rackPeak, Math.abs(limited.readInt16LE(i)) / 32767);
+  console.log("Plug-in master peak", 20 * Math.log10(rackPeak));
+  assert.ok(rackPeak <= 0.50121 && rackPeak > 0.5);
+  await page.click("#rackReset");
+  await page.getByRole("button", { name: "Vocal focus", exact: true }).click();
   await page.click("#normalize");
   await page.waitForFunction(
     () => document.querySelector("#lufs").textContent !== "—",

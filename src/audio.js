@@ -1,3 +1,4 @@
+import { rackDefaults, processMaster } from "./plugins.js";
 import { corrections, correctionStage } from "./reference.js";
 import { outputStage, masteringDefaults } from "./mastering.js";
 import { Mp3Encoder } from "@breezystack/lamejs";
@@ -52,6 +53,7 @@ export const masterDefaults = () => ({
   ...defaults(),
   ...masteringDefaults(),
   ...corrections(),
+  ...rackDefaults(),
 });
 export function masterBus(c, settings, out) {
   const stage = outputStage(c, out),
@@ -78,7 +80,11 @@ export function render(tracks, master, seconds) {
     s.connect(strip(c, t, bus.input).input);
     s.start(t.start);
   }
-  return c.startRendering();
+  const snapshot = { ...master };
+  return c.startRendering().then((buffer) => {
+    buffer.rackMeters = processMaster(buffer, snapshot);
+    return buffer;
+  });
 }
 const clamp = (x, m) => Math.max(-m, Math.min(m, x));
 // Normalized autocorrelation on decimated frames. Choose the first strong peak.

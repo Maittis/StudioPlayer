@@ -1,3 +1,10 @@
+import {
+  plugins,
+  rackSettings,
+  rackDefaults,
+  liveRack,
+  legacyRack,
+} from "./plugins.js";
 import { parsePrompt, presets } from "./assistant.js";
 import { eraseBand } from "./reference.js";
 const prior = new WeakMap();
@@ -16,7 +23,9 @@ window.onerror = (s) => msg(s);
 const c = new AudioContext(),
   master = masterDefaults(),
   analyser = c.createAnalyser(),
-  bus = masterBus(c, master, analyser);
+  postBus = c.createGain(),
+  bus = masterBus(c, master, postBus);
+postBus.connect(analyser);
 analyser.connect(c.destination);
 const colors = ["#62ebbd", "#bb9cff", "#f9ba72", "#75baff", "#ef8fab"];
 let tracks = [],
@@ -52,6 +61,7 @@ function position() {
 function stop() {
   offset = position();
   playing = false;
+  meterRack(renderMeters);
   for (const s of sources) {
     s.stop();
     s.route.disconnect();
@@ -69,6 +79,7 @@ function update() {
   for (const s of sources)
     s.channel.update(s.track.solo || !tracks.some((t) => t.solo));
   bus.update(bypass);
+  syncPlayback();
 }
 function play() {
   listenOff();
@@ -535,7 +546,109 @@ $("take").onclick = async () => {
   draw();
 };
 let undo = null;
+let sendRack,
+  renderMeters = null;
+const rackCards = [];
+function meterRack(values) {
+  rackCards.forEach(({ meter, value }, i) => {
+    const db = values?.[i] ?? 0;
+    meter.value = db;
+    value.textContent = db.toFixed(1) + " dB";
+  });
+}
+function syncRack() {
+  const count = plugins.filter((p) => master[p.key]).length;
+  $("rackCount").textContent = master.rackBypass
+    ? "Bypassed"
+    : count + " / 4 active";
+  $("rackBypass").setAttribute("aria-pressed", master.rackBypass);
+  $("rackBypass").classList.toggle("active", master.rackBypass);
+  $("rackGrid").classList.toggle("muted", master.rackBypass);
+  rackCards.forEach(({ card, toggle, sliders }, i) => {
+    const p = plugins[i],
+      on = master[p.key];
+    card.classList.toggle("enabled", on);
+    toggle.setAttribute("aria-pressed", on);
+    toggle.textContent = on ? "On" : "Off";
+    for (const [key, input, output, unit] of sliders) {
+      input.value = master[key];
+      output.textContent = master[key] + unit;
+    }
+  });
+}
+function syncPlayback() {
+  sendRack?.(bypass ? { ...master, rackBypass: true } : master);
+}
+function initRack() {
+  for (const [i, p] of plugins.entries()) {
+    const card = document.createElement("article");
+    card.innerHTML =
+      '<div class="plugTitle"><small></small><b></b><button></button></div><p></p><div class="plugMeter"><meter min="0" max="15"></meter><span></span></div>';
+    const toggle = card.querySelector("button"),
+      sliders = [];
+    card.querySelector("b").textContent = p.name;
+    card.querySelector("small").textContent = "0" + (i + 1);
+    card.querySelector("p").textContent = p.description;
+    toggle.id = "enable-" + p.key;
+    toggle.setAttribute("aria-label", p.name);
+    toggle.onclick = () =>
+      applyMaster(
+        { [p.key]: !master[p.key] },
+        p.name + (master[p.key] ? " off" : " on"),
+      );
+    const meter = card.querySelector("meter"),
+      value = card.querySelector("span");
+    meter.setAttribute(
+      "aria-label",
+      p.name +
+        (p.key === "punch" ? " absolute gain change" : " gain reduction"),
+    );
+    for (const [key, name, min, max, step, , unit] of p.controls) {
+      const label = document.createElement("label");
+      label.innerHTML = '<span></span><output></output><input type="range">';
+      const input = label.querySelector("input"),
+        output = label.querySelector("output");
+      label.querySelector("span").textContent = name;
+      Object.assign(input, { id: "plug-" + key, min, max, step });
+      input.setAttribute("aria-label", p.name + " " + name);
+      input.onfocus = () => {
+        undo = { ...master };
+        $("undoMaster").disabled = false;
+      };
+      input.oninput = () => {
+        master[key] = +input.value;
+        master[p.key] = true;
+        invalidate();
+        syncRack();
+        syncPlayback();
+      };
+      sliders.push([key, input, output, unit]);
+      card.append(label);
+    }
+    rackCards.push({ card, toggle, sliders, meter, value });
+    $("rackGrid").append(card);
+  }
+  $("rackBypass").onclick = () =>
+    applyMaster(
+      { rackBypass: !master.rackBypass },
+      master.rackBypass ? "Rack restored" : "Rack bypassed",
+    );
+  $("rackReset").onclick = () => applyMaster(rackDefaults(), "Rack reset");
+  meterRack(null);
+  const meter = (values) => {
+    if (playing) meterRack(values);
+  };
+  liveRack(c, postBus, analyser, master, meter)
+    .catch(() => legacyRack(c, postBus, analyser, master, meter))
+    .then((send) => {
+      sendRack = send;
+      syncPlayback();
+    });
+}
+initRack();
+
 function refreshMaster() {
+  syncRack();
   summarize();
   $("focusMode").value = master.focusMode;
   $("notchHz").value = master.notchHz;
@@ -574,6 +687,8 @@ function refreshMaster() {
   update();
 }
 function invalidate() {
+  renderMeters = null;
+  meterRack(null);
   revision++;
   masterProfile = null;
   previewAudio("result", null);
@@ -643,6 +758,7 @@ for (const [style, params] of Object.entries(styles)) {
       {
         ...masterDefaults(),
         ...currentCuts(),
+        ...rackSettings(master),
         target: master.target,
         ...params,
         protect: true,
@@ -756,6 +872,8 @@ $("halt").onclick = () => {
   offset = 0;
 };
 function rendered(buffer) {
+  renderMeters = buffer.rackMeters;
+  meterRack(renderMeters);
   masterProfile = fingerprint(buffer);
   previewAudio("result", buffer);
   $("renderInfo").textContent =
@@ -942,7 +1060,7 @@ function fromPrompt() {
   }
   promptBase ??= { ...master };
   applyMaster(
-    { ...promptBase, ...changes, protect: true },
+    { ...promptBase, ...changes, ...rackSettings(master), protect: true },
     "Prompt settings applied",
   );
   return true;

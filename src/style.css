@@ -613,3 +613,99 @@ footer {
     grid-template-columns: 1fr 1fr;
   }
 }
+#lab #rackPanel {
+  margin-bottom: 20px;
+}
+#rackGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+#rackGrid article {
+  --ink: #73e7be;
+  background: #12141b;
+  border: 1px solid #333641;
+  border-radius: 12px;
+  padding: 15px;
+  min-width: 0;
+}
+#rackGrid article:nth-child(2) {
+  --ink: #9ccaff;
+}
+#rackGrid article:nth-child(3) {
+  --ink: #c4a1ff;
+}
+#rackGrid article:nth-child(4) {
+  --ink: #ffc080;
+}
+#rackGrid article.enabled {
+  border-color: var(--ink);
+}
+#rackGrid.muted article {
+  opacity: 0.55;
+}
+.plugTitle,
+.plugMeter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.plugTitle b {
+  font-size: 14px;
+  flex: 1;
+}
+.plugTitle small {
+  background: transparent;
+  color: var(--ink);
+  padding: 0;
+  font: 12px monospace;
+}
+#lab .plugTitle button {
+  padding: 5px 9px;
+  font-size: 12px;
+}
+#lab .enabled .plugTitle button {
+  background: var(--ink);
+  color: #101116;
+}
+#lab #rackGrid p,
+#lab #rackPanel > p {
+  font-size: 12px;
+  margin: 10px 0;
+}
+#lab #rackPanel > p {
+  margin-bottom: 0;
+}
+#lab #rackGrid p {
+  min-height: 39px;
+}
+.plugMeter span,
+#rackGrid output {
+  font: 12px monospace;
+  color: var(--ink);
+  white-space: nowrap;
+}
+#lab #rackGrid label {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  padding: 0;
+  margin: 16px 0 8px;
+  font-size: 12px;
+  color: #c8cdd9;
+  border: none;
+}
+#rackGrid input {
+  grid-column: 1/-1;
+  accent-color: var(--ink);
+}
+@media (max-width: 1170px) {
+  #rackGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 630px) {
+  #rackGrid {
+    grid-template-columns: 1fr;
+  }
+}

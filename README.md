@@ -34,3 +34,14 @@ Start a new session and import your mix, or use the current arrangement. Load re
 Use Frequency cleanup for non-destructive rumble filtering, mud attenuation and up to six notches. Width is nominal for a single stage. Each notch cascades four stages for stronger rejection. Clear cuts resets these filters. The master bypass does not undo edits printed into individual tracks.
 
 For stronger removal select a track and use Erase frequency range. It zeroes selected bins in overlapping 16384-sample Hann windows (about 2.7 Hz spacing at 44.1 kHz). Transitions, transients and later processing can leave residual energy. It affects every sound in the selected range. Save a copy before editing. Undo erase restores one previous state per track in memory. Processing long tracks requires additional memory and may pause the interface.
+
+### Mastering plug-ins
+
+Open **Master → Mastering plug-ins**. These are built-in stereo processors on the final master bus. They run in this order after EQ, imaging, saturation and any enabled soft clipper.
+
+1. **Low-end compressor** measures the low band and reduces its gain above the threshold. Raise the crossover to include more upper bass.
+2. **De-esser** reduces the high band when bright transients exceed the threshold. Set Max cut to limit the reduction.
+3. **Transient shaper** compares fast and slow envelopes to adjust attack and sustain separately. Positive attack can raise peak level.
+4. **Peak limiter** links both channels with immediate sample-peak gain reduction followed by adjustable release. Input gain drives the limiter. It does not measure intersample peaks or guarantee a decoded MP3 ceiling. Leave headroom for encoding.
+
+The rack starts off. Adjusting a slider activates that processor. Use Bypass rack for comparison, then turn bypass off before exporting if you want the processing included. Save retains settings and bypass state in the project. Master full song remeasures the processed signal against the loudness target. Check the meters for excessive reduction. Playback uses an AudioWorklet with a legacy Web Audio fallback. Offline renders apply the same algorithm to PCM. External VST/AU plug-in loading is not supported.
