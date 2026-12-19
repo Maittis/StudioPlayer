@@ -24,6 +24,30 @@ try {
   await page.goto(server.resolvedUrls.local[0]);
   await page.click("#openRack");
   assert.equal(await page.locator("#rackGrid article:visible").count(), 4);
+  await page.selectOption("#rackPreset", "Afrobeats");
+  assert.equal(await page.inputValue("#plug-attackDb"), "2");
+  await page.click("#rackStore");
+  await page.selectOption("#rackPreset", "Acoustic");
+  assert.equal(
+    await page.getAttribute("#enable-bassComp", "aria-pressed"),
+    "false",
+  );
+  await page.click("#rackSwap");
+  assert.equal(await page.inputValue("#rackPreset"), "Afrobeats");
+  await page.getByLabel("De-esser preset").selectOption("Soft air");
+  assert.equal(await page.inputValue("#plug-essHz"), "8200");
+  assert.equal(await page.inputValue("#plug-attackDb"), "2");
+  assert.equal(await page.inputValue("#rackPreset"), "");
+  await page.selectOption("#rackPreset", "Pop vocals");
+  const presetProject = await file("save");
+  await page.click("#rackReset");
+  await page.setInputFiles("#open", presetProject);
+  await page.waitForFunction(
+    () => document.querySelector("#rackPreset").value === "Pop vocals",
+  );
+  await page.click("#rackSwap");
+  assert.equal(await page.inputValue("#rackPreset"), "Acoustic");
+  await page.click("#rackReset");
   for (const key of ["bassComp", "deEss", "punch", "limit"])
     await page.click("#enable-" + key);
   await page.locator("#plug-driveDb").fill("9");

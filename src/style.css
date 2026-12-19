@@ -725,3 +725,61 @@ footer {
     scroll-margin-top: 10px;
   }
 }
+#presetBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  background: #11141b;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px;
+  margin: 14px 0;
+}
+#lab #presetBar label {
+  display: block;
+  color: var(--green);
+  border: none;
+  padding: 0 0 6px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+#lab #rackNote {
+  flex: 1 1 200px;
+  margin: 0;
+  font-size: 13px;
+  color: #cbd0de;
+}
+#rackPreset,
+#rackGrid select {
+  background: #202630;
+  color: #f1f5ff;
+  padding: 9px 10px;
+  border: 1px solid #404654;
+  font-size: 13px;
+  cursor: pointer;
+}
+#rackGrid select {
+  width: 100%;
+  margin-top: 14px;
+}
+#rackGrid .enabled select {
+  color: var(--ink);
+}
+#lab #rackSwap:enabled {
+  color: var(--green);
+  border-color: #427467;
+}
+@media (max-width: 630px) {
+  #presetBar > div,
+  #rackPreset {
+    width: 100%;
+  }
+  #presetBar button {
+    flex: auto;
+  }
+  #lab #rackNote {
+    flex-basis: 100%;
+  }
+}

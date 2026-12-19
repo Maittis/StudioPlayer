@@ -145,6 +145,22 @@
             ><button id="rackBypass">Bypass rack</button
             ><button id="rackReset">Reset rack</button>
           </h2>
+          <div id="presetBar">
+            <div>
+              <label for="rackPreset">Rack preset</label>
+              <select id="rackPreset">
+                <option value="" disabled selected>Choose a rack preset</option>
+              </select>
+            </div>
+            <p id="rackNote" aria-live="polite"></p>
+            <button
+              id="rackStore"
+              title="Remember the current rack for comparison"
+            >
+              Capture rack
+            </button>
+            <button id="rackSwap" disabled>Swap racks</button>
+          </div>
           <div id="rackGrid"></div>
           <p>
             Moving a slider enables its plug-in. Meters show live gain reduction

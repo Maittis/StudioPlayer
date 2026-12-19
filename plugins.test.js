@@ -86,3 +86,50 @@ test("worklet-sized blocks equal full-buffer renders", () => {
   }
   assert.deepEqual(a, l);
 });
+import { plugins } from "./src/plugins.js";
+import {
+  banks,
+  chains,
+  chainPatch,
+  identifyRack,
+  pluginPatch,
+} from "./src/rack-presets.js";
+test("all factory settings respect control ranges, steps and processor boundaries", () => {
+  for (const p of plugins) {
+    for (const name of Object.keys(banks[p.key])) {
+      const patch = pluginPatch(p, name);
+      assert.equal(Object.keys(patch).length, 4);
+      assert.equal(patch[p.key], true);
+      for (const [key, , min, max, step] of p.controls) {
+        assert.ok(patch[key] >= min && patch[key] <= max, name + " " + key);
+        const ticks = (patch[key] - min) / step;
+        assert.ok(Math.abs(Math.round(ticks) - ticks) < 1e-7);
+      }
+    }
+  }
+});
+test("full rack presets produce distinct stereo renders within their sample ceilings", () => {
+  const results = new Set();
+  for (const preset of chains) {
+    const params = chainPatch(preset);
+    assert.equal(identifyRack(params).chain.name, preset.name);
+    const signal = Float32Array.from(
+      { length: 48000 },
+      (_, i) =>
+        0.64 * Math.sin(i * 0.011) +
+        0.2 * Math.sin(i * 1.12) +
+        0.55 * Math.exp(-(i % 4800) / 200),
+    );
+    const { l, r } = run(signal, params);
+    assert.ok(
+      l.every(
+        (x, i) =>
+          Math.abs(x) <= 10 ** (params.limitDb / 20) + 1e-6 &&
+          Math.abs(r[i]) < 1,
+      ),
+      preset.name,
+    );
+    results.add(rms(l).toFixed(6));
+  }
+  assert.equal(results.size, chains.length);
+});

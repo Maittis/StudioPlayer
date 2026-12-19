@@ -1,4 +1,11 @@
 import {
+  banks,
+  chains,
+  chainPatch,
+  pluginPatch,
+  identifyRack,
+} from "./rack-presets.js";
+import {
   plugins,
   rackSettings,
   rackDefaults,
@@ -556,7 +563,75 @@ function meterRack(values) {
     value.textContent = db.toFixed(1) + " dB";
   });
 }
+let alternateRack = null;
+function initPresets() {
+  for (const preset of chains)
+    $("rackPreset").add(new Option(preset.name, preset.name));
+  $("rackPreset").onchange = (e) => {
+    const preset = chains.find((p) => p.name === e.target.value);
+    if (!preset) return;
+    if (!alternateRack) alternateRack = rackSettings(master);
+    applyMaster(chainPatch(preset), preset.name + " rack loaded");
+  };
+  $("rackStore").onclick = () => {
+    alternateRack = rackSettings(master);
+    syncRack();
+    msg("Rack captured · select another preset, then swap to compare");
+  };
+  $("rackSwap").onclick = () => {
+    if (!alternateRack) return;
+    const next = alternateRack;
+    alternateRack = rackSettings(master);
+    applyMaster(next, "Swapped rack settings");
+  };
+}
+function presetSelector(plugin) {
+  const select = document.createElement("select");
+  select.setAttribute("aria-label", plugin.name + " preset");
+  select.add(new Option("Choose preset", ""));
+  select.options[0].disabled = true;
+  for (const name of Object.keys(banks[plugin.key]))
+    select.add(new Option(name, name));
+  select.onchange = () => {
+    if (!alternateRack) alternateRack = rackSettings(master);
+    applyMaster(
+      { ...pluginPatch(plugin, select.value), rackBypass: false },
+      plugin.name + " · " + select.value,
+    );
+  };
+  return select;
+}
+function syncPresets() {
+  const { chain, choices } = identifyRack(master);
+  const active = choices.some(Boolean);
+  const select = $("rackPreset");
+  select.options[0].textContent = active
+    ? "Custom rack"
+    : "Choose a rack preset";
+  select.value = chain?.name ?? "";
+  $("rackNote").textContent =
+    chain?.description ??
+    (active
+      ? "Adjust individual plug-ins below or choose a complete rack."
+      : "Try Transparent first for light processing, or pick a style for your mix.");
+  $("rackSwap").disabled = !alternateRack;
+  if (alternateRack) {
+    const other = identifyRack(alternateRack);
+    $("rackSwap").textContent =
+      "Swap with " +
+      (other.chain?.name ??
+        (other.choices.some(Boolean) ? "custom rack" : "dry rack"));
+  } else $("rackSwap").textContent = "Swap racks";
+  rackCards.forEach(({ selector }, i) => {
+    const name = choices[i];
+    selector.options[0].textContent =
+      name === "Custom" ? "Custom settings" : "Choose preset";
+    selector.value = name && name !== "Custom" ? name : "";
+  });
+}
+
 function syncRack() {
+  syncPresets();
   const count = plugins.filter((p) => master[p.key]).length;
   $("rackCount").textContent = master.rackBypass
     ? "Bypassed"
@@ -580,12 +655,15 @@ function syncPlayback() {
   sendRack?.(bypass ? { ...master, rackBypass: true } : master);
 }
 function initRack() {
+  initPresets();
   for (const [i, p] of plugins.entries()) {
     const card = document.createElement("article");
     card.innerHTML =
       '<div class="plugTitle"><small></small><b></b><button></button></div><p></p><div class="plugMeter"><meter min="0" max="15"></meter><span></span></div>';
     const toggle = card.querySelector("button"),
       sliders = [];
+    const selector = presetSelector(p);
+    card.querySelector(".plugTitle").after(selector);
     card.querySelector("b").textContent = p.name;
     card.querySelector("small").textContent = "0" + (i + 1);
     card.querySelector("p").textContent = p.description;
@@ -625,7 +703,7 @@ function initRack() {
       sliders.push([key, input, output, unit]);
       card.append(label);
     }
-    rackCards.push({ card, toggle, sliders, meter, value });
+    rackCards.push({ card, selector, toggle, sliders, meter, value });
     $("rackGrid").append(card);
   }
   $("rackBypass").onclick = () =>
@@ -931,6 +1009,7 @@ function restoreProject() {
   Object.assign(master, projectBackup.master);
   $("prompt").value = projectBackup.prompt;
   reference = projectBackup.reference;
+  alternateRack = projectBackup.alternateRack;
   projectBackup = null;
   undo = null;
   promptBase = null;
@@ -949,6 +1028,7 @@ async function uploadSong(file) {
     selected,
     master: { ...master },
     prompt: $("prompt").value,
+    alternateRack,
     reference,
   };
   tracks = [];
@@ -1280,6 +1360,7 @@ async function matchReference(candidate) {
   }
 }
 function resetSessionMaster(settings = {}) {
+  alternateRack = null;
   sourceId++;
   sourceProfile = null;
   masterProfile = null;
@@ -1349,6 +1430,7 @@ $("save").onclick = () => {
     JSON.stringify({
       items,
       master,
+      alternateRack,
       reference,
       blend: $("blend").value,
       rows,
@@ -1389,6 +1471,10 @@ files("open", async (f) => {
   rows = session.rows;
   $("tempo").value = session.bpm;
   resetSessionMaster(session.master);
+  alternateRack = session.alternateRack
+    ? rackSettings(session.alternateRack)
+    : null;
+  syncRack();
   reference = session.reference;
   $("blend").value = session.blend ?? 100;
   $("blend").oninput();
@@ -1446,5 +1532,8 @@ function openRack() {
   rack.scrollIntoView({ block: "start" });
 }
 $("openRack").onclick = openRack;
-if (location.hash === "#plugins" || document.body.hasAttribute("data-open-rack"))
+if (
+  location.hash === "#plugins" ||
+  document.body.hasAttribute("data-open-rack")
+)
   requestAnimationFrame(openRack);
