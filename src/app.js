@@ -914,6 +914,8 @@ $("renderPro").onclick = () => analyze(true);
 let picked = profiles[0],
   runningProfile = false;
 function previewProfile() {
+  if (picked.lockLevel) $("recordedLevel").checked = false;
+  $("recordedLevel").disabled = runningProfile || !!picked.lockLevel;
   $("runProfile").disabled = !sourceProfile || runningProfile;
   if (!sourceProfile) {
     $("profilePlan").textContent = "Waiting for source analysis.";
@@ -928,14 +930,20 @@ function previewProfile() {
     plan.width +
     "% width · " +
     plan.ratio +
-    ":1 compression · −1.2 dBTP ceiling · 8× detection";
+    ":1 compression · −1.2 dBTP ceiling · 8× detection" +
+    (picked.lockLevel
+      ? " · Measured level unavailable for matching because the reference peaks exceed full scale by 5.4 dB."
+      : "");
 }
 profiles.forEach((profile) => {
   const b = document.createElement("button");
   b.innerHTML = "<strong></strong><span></span><small></small>";
   b.firstChild.textContent = profile.name;
   b.children[1].textContent = profile.description;
-  b.lastChild.textContent = profile.lufs + " LUFS measured";
+  b.lastChild.textContent =
+    profile.lufs +
+    " LUFS measured" +
+    (profile.lockLevel ? " · " + profile.target + " target" : "");
   b.setAttribute("aria-pressed", profile === picked);
   b.onclick = () => {
     picked = profile;
@@ -974,7 +982,7 @@ $("runProfile").onclick = async () => {
   } finally {
     runningProfile = false;
     for (const b of $("profiles").children) b.disabled = false;
-    $("recordedLevel").disabled = false;
+    $("recordedLevel").disabled = !!picked.lockLevel;
     $("runProfile").disabled = !sourceProfile;
     $("runProfile").textContent = "Apply & render";
   }

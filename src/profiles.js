@@ -44,11 +44,24 @@ export const profiles = [
     ],
     target: -14,
   },
+  {
+    name: "Afro Presence",
+    description: "Forward mids · tight stereo",
+    lufs: -4.6,
+    peak: 5.41,
+    sideRatio: 0.19,
+    bands: [
+      -15.87, -7.97, -7.0, -8.45, -7.67, -7.51, -11.78, -14.25, -18.06, -24.01,
+    ],
+    target: -11.2,
+    lockLevel: true,
+  },
 ];
 export function adapt(source, profile, originalLevel = false) {
-  const target = originalLevel
-    ? profile.lufs
-    : (profile.target ?? profile.lufs);
+  const target =
+    originalLevel && !profile.lockLevel
+      ? profile.lufs
+      : (profile.target ?? profile.lufs);
   const plan = fit(source, profile, 0.65);
   const bound = (v, min, max) => Math.max(min, Math.min(max, v));
   const round = (x) => Math.round(10 * x) / 10;

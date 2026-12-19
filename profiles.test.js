@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { profiles, adapt } from "./src/profiles.js";
-test("four adaptive profiles respond to the source and avoid copying clipped peaks", () => {
+test("All adaptive profiles respond to the source and avoid copying clipped peaks", () => {
   const input = { ...profiles[0], correlation: 0.55 };
   for (const p of profiles) {
     const plan = adapt(input, p);
-    assert.equal(adapt(input, p, true).target, p.lufs);
+    assert.equal(adapt(input, p, true).target, p.lockLevel ? p.target : p.lufs);
     assert.equal(plan.tpCeiling, -1.2);
     assert.equal(plan.tpEnabled, true);
     assert.deepEqual(adapt(p, p).eq.map(Math.abs), Array(10).fill(0));
@@ -19,6 +19,15 @@ test("four adaptive profiles respond to the source and avoid copying clipped pea
   assert.equal(adapt(input, profiles[3]).target, -14);
   assert.equal(
     new Set(profiles.map((p) => JSON.stringify(adapt(input, p).eq))).size,
-    4,
+    profiles.length,
   );
+});
+test("Afro Presence keeps reference peak headroom with either level preference", () => {
+  const p = profiles.find((x) => x.name === "Afro Presence");
+  for (const measured of [true, false]) {
+    const result = adapt(profiles[0], p, measured);
+    assert.equal(result.target, -11.2);
+    assert.equal(result.tpCeiling, -1.2);
+    assert.ok(result.width < 100);
+  }
 });

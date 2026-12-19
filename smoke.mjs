@@ -126,9 +126,18 @@ try {
   await page.waitForFunction(() =>
     document.getElementById("sourceName").textContent.includes("Project mix"),
   );
-  assert.equal(await page.locator("#profiles button").count(), 4);
+  assert.equal(await page.locator("#profiles button").count(), 5);
   await page.waitForSelector("#runProfile:enabled");
-  await page.locator("#profiles button").last().click();
+  await page
+    .locator("#profiles button")
+    .filter({ hasText: "Afro Presence" })
+    .click();
+  assert.ok(await page.isDisabled("#recordedLevel"));
+  assert.match(await page.textContent("#profilePlan"), /-11\.2 LUFS/);
+  await page
+    .locator("#profiles button")
+    .filter({ hasText: "Warm Body" })
+    .click();
   await page.check("#recordedLevel");
   assert.match(await page.textContent("#profilePlan"), /-24.8 LUFS/);
   await page.uncheck("#recordedLevel");
