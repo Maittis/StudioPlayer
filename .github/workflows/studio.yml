@@ -42,7 +42,8 @@ jobs:
           test -n "$VERCEL_TOKEN" && test -n "$VERCEL_ORG_ID" || exit 1
           mkdir production
           cd production
-          gh release download -R "$GITHUB_REPOSITORY" -p StudioPlayer-Vercel.zip
+          git fetch --depth=1 origin refs/heads/gh-pages
+          git show FETCH_HEAD:downloads/StudioPlayer-Vercel.zip > StudioPlayer-Vercel.zip
           unzip -q StudioPlayer-Vercel.zip
           (cd .vercel/output/static/downloads && sha256sum -c SHA256SUMS)
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs .vercel/output/static/downloads/StudioPlayer.apk | grep -F 'certificate SHA-256 digest: 2ebeb3837cf105decf7d9ec90d87d34b83dbe618f1080fc2d67709cd397a43e5'
