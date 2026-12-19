@@ -1,3 +1,4 @@
+import { stages, suggest } from "./finishing.js";
 import {
   banks,
   chains,
@@ -762,7 +763,61 @@ for (const key of finalKeys)
 $("bits").onchange = () => {
   $("dither").disabled = $("bits").value === "32";
 };
+function finishingUI() {
+  for (const [key, name, description, fields] of stages) {
+    const panel = document.createElement("details"),
+      summary = document.createElement("summary");
+    panel.open = document.getElementById("stage-" + key)?.open ?? master[key];
+    panel.id = "stage-" + key;
+    summary.textContent = name + (master[key] ? " · On" : " · Off");
+    const note = document.createElement("p"),
+      enable = document.createElement("button");
+    note.textContent = description;
+    enable.textContent = master[key] ? "Disable" : "Enable";
+    enable.id = "toggle-" + key;
+    enable.onclick = () =>
+      applyMaster({ [key]: !master[key] }, name + " updated");
+    panel.append(summary, note, enable);
+    for (const [id, title, min, max, step] of fields) {
+      slider(panel, master, id, title, min, max, step);
+    }
+    const old = $(panel.id);
+    if (old) old.replaceWith(panel);
+    else $("proTools").append(panel);
+  }
+}
+$("adaptive").onclick = () => {
+  if (!sourceProfile) return;
+  applyMaster(suggest(sourceProfile), "Source suggestions applied");
+  analyze(true);
+};
+$("renderPro").onclick = () => analyze(true);
+function recommend() {
+  $("adaptive").disabled = !sourceProfile;
+  if (!sourceProfile) {
+    $("recommendation").textContent =
+      "Load a source for processing suggestions.";
+    return;
+  }
+  const s = suggest(sourceProfile);
+  $("recommendation").textContent = [
+    "Suggested from the source",
+    "High-pass " + s.rumble + " Hz",
+    s.mudCut ? "Mud cut " + s.mudCut + " dB" : "",
+    s.multi
+      ? "Multiband ratios " +
+        [0, 1, 2].map((i) => s["ratio" + i] + ":1").join(" / ")
+      : "Multiband off",
+    s.dynamic ? "Dynamic EQ at " + s.dynHz + " Hz" : "Dynamic EQ off",
+    s.centerBass ? "Center bass " + s.centerBass + "%" : "",
+    "−1.2 dBTP ceiling",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 function refreshMaster() {
+  finishingUI();
   for (const key of finalKeys) {
     const input = $(key);
     if (input.type === "checkbox") input.checked = master[key];
@@ -807,6 +862,7 @@ function refreshMaster() {
   update();
 }
 function invalidate() {
+  $("processReport").textContent = "";
   renderMeters = null;
   meterRack(null);
   revision++;
@@ -992,6 +1048,19 @@ $("halt").onclick = () => {
   offset = 0;
 };
 function rendered(buffer) {
+  $("processReport").textContent = [
+    buffer.tpReduction != null
+      ? "True peak reduction " + buffer.tpReduction.toFixed(2) + " dB"
+      : "",
+    buffer.resonances
+      ? "Resonances " +
+        (buffer.resonances.length
+          ? buffer.resonances.join(", ") + " Hz"
+          : "none detected")
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   renderMeters = buffer.rackMeters;
   meterRack(renderMeters);
   masterProfile = fingerprint(buffer);
@@ -1006,6 +1075,7 @@ function rendered(buffer) {
 async function inspectSource() {
   const id = ++sourceId;
   sourceProfile = null;
+  recommend();
   masterProfile = null;
   invalidate();
   table();
@@ -1025,6 +1095,7 @@ async function inspectSource() {
     const audio = await render(tracks, masterDefaults(), length());
     if (id !== sourceId) return;
     sourceProfile = fingerprint(audio);
+    recommend();
     previewAudio("original", audio);
     const { lufs, peak, regions, correlation } = sourceProfile;
     $("sourceStats").textContent =
@@ -1099,6 +1170,7 @@ function switchView(view) {
     sourceId++;
     requestId++;
     sourceProfile = null;
+    recommend();
     previewAudio("original", null);
     previewAudio("result", null);
   }
@@ -1405,6 +1477,7 @@ function resetSessionMaster(settings = {}) {
   alternateRack = null;
   sourceId++;
   sourceProfile = null;
+  recommend();
   masterProfile = null;
   promptBase = null;
   $("prompt").value = "";

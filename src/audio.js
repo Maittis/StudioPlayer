@@ -1,3 +1,4 @@
+import { finish, finishingDefaults } from "./finishing.js";
 import { wav, limitPeaks } from "./delivery.js";
 import { rackDefaults, processMaster } from "./plugins.js";
 import { corrections, correctionStage } from "./reference.js";
@@ -55,6 +56,7 @@ export const masterDefaults = () => ({
   ...masteringDefaults(),
   ...corrections(),
   ...rackDefaults(),
+  ...finishingDefaults(),
   tpEnabled: false,
   tpCeiling: -1,
   tpLook: 5,
@@ -87,6 +89,7 @@ export function render(tracks, master, seconds, rate = 44100) {
   }
   const snapshot = { ...master };
   return c.startRendering().then((buffer) => {
+    finish(buffer, snapshot);
     buffer.rackMeters = processMaster(buffer, snapshot);
     if (snapshot.tpEnabled)
       buffer.tpReduction = limitPeaks(

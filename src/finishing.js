@@ -1,0 +1,230 @@
+import { spectrum } from "./reference.js";
+const db = (x) => 10 ** (x / 20);
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+export const stages = [
+  [
+    "multi",
+    "Multiband compression",
+    "Stereo-linked bands split at 140 Hz and 3 kHz.",
+    [
+      ...["Bass", "Mid", "High"].flatMap((band, i) => [
+        [
+          "threshold" + i,
+          band + " threshold dB",
+          -48,
+          0,
+          1,
+          [-16, -18, -24][i],
+        ],
+        ["ratio" + i, band + " ratio", 1, 6, 0.1, 1.5],
+        ["trim" + i, band + " trim dB", -6, 6, 0.5, 0],
+      ]),
+    ],
+  ],
+  [
+    "dynamic",
+    "Dynamic EQ",
+    "Cut only when energy in this band exceeds the threshold.",
+    [
+      ["dynHz", "Frequency Hz", 40, 16000, 10, 3200],
+      ["dynQ", "Q", 0.5, 14, 0.5, 3],
+      ["dynThreshold", "Threshold dB", -60, 0, 1, -30],
+      ["dynMax", "Max cut dB", 0, 12, 0.5, 3],
+    ],
+  ],
+  [
+    "resonance",
+    "Resonance suppression",
+    "Detect up to four narrow peaks and attenuate them dynamically. Check sustained notes by ear.",
+    [
+      ["prominence", "Prominence dB", 6, 24, 1, 12],
+      ["resMax", "Max cut dB", 0, 9, 0.5, 2.5],
+    ],
+  ],
+  [
+    "msEq",
+    "Mid / side EQ",
+    "Shape the center and stereo edges independently.",
+    [
+      ...["Mid", "Side"].flatMap((name, i) =>
+        [120, 2500, 9000].map((hz, j) => [
+          "ms" + i + j,
+          name + " " + hz + " Hz",
+          -6,
+          6,
+          0.5,
+          0,
+        ]),
+      ),
+    ],
+  ],
+];
+export function finishingDefaults() {
+  const settings = {};
+  for (const [key, , , controls] of stages) {
+    settings[key] = false;
+    for (const [id, , , , , value] of controls) settings[id] = value;
+  }
+  return settings;
+}
+// Constant-peak bandpass. Adding a scaled band to dry leaves other frequencies intact.
+function bandpass(rate, hz, q) {
+  const w = 2 * Math.PI * Math.min(hz / rate, 0.46),
+    alpha = Math.sin(w) / (2 * q);
+  const b = alpha / (1 + alpha),
+    a1 = (-2 * Math.cos(w)) / (1 + alpha),
+    a2 = (1 - alpha) / (1 + alpha);
+  let z1 = 0,
+    z2 = 0;
+  return (x) => {
+    const y = b * x + z1;
+    z1 = z2 - a1 * y;
+    z2 = -b * x - a2 * y;
+    return y;
+  };
+}
+function compressor(rate, threshold, ratio, depth, attack, release) {
+  const a = 1 - Math.exp(-1000 / (rate * attack)),
+    r = 1 - Math.exp(-1000 / (rate * release)),
+    floor = db(-depth),
+    limit = db(threshold);
+  let envelope = 0;
+  return (l, right) => {
+    const peak = Math.max(Math.abs(l), Math.abs(right));
+    envelope += (peak - envelope) * (peak > envelope ? a : r);
+    return envelope <= limit
+      ? 1
+      : Math.max(floor, (envelope / limit) ** (1 / ratio - 1));
+  };
+}
+function reduceBand(buffer, hz, q, threshold, depth) {
+  const rate = buffer.sampleRate,
+    l = buffer.getChannelData(0),
+    r = buffer.getChannelData(1);
+  const left = bandpass(rate, hz, q),
+    right = bandpass(rate, hz, q),
+    gain = compressor(rate, threshold, 4, depth, 4, 110);
+  for (let i = 0; i < l.length; i++) {
+    const x = left(l[i]),
+      y = right(r[i]),
+      change = gain(x, y) - 1;
+    l[i] += x * change;
+    r[i] += y * change;
+  }
+}
+function multiband(buffer, s) {
+  const rate = buffer.sampleRate,
+    l = buffer.getChannelData(0),
+    r = buffer.getChannelData(1);
+  const gains = [0, 1, 2].map((i) =>
+    compressor(
+      rate,
+      s["threshold" + i],
+      s["ratio" + i],
+      30,
+      [18, 9, 3][i],
+      [180, 110, 75][i],
+    ),
+  );
+  const trims = [0, 1, 2].map((i) => db(s["trim" + i]));
+  const low = 1 - Math.exp((-2 * Math.PI * 140) / rate),
+    high = 1 - Math.exp((-2 * Math.PI * 3000) / rate);
+  let a = 0,
+    b = 0,
+    c = 0,
+    d = 0;
+  for (let i = 0; i < l.length; i++) {
+    a += low * (l[i] - a);
+    b += low * (r[i] - b);
+    c += high * (l[i] - c);
+    d += high * (r[i] - d);
+    const g0 = trims[0] * gains[0](a, b),
+      g1 = trims[1] * gains[1](c - a, d - b),
+      g2 = trims[2] * gains[2](l[i] - c, r[i] - d);
+    l[i] = a * g0 + (c - a) * g1 + (l[i] - c) * g2;
+    r[i] = b * g0 + (d - b) * g1 + (r[i] - d) * g2;
+  }
+}
+function midSide(buffer, s) {
+  const l = buffer.getChannelData(0),
+    r = buffer.getChannelData(1);
+  const filters = [0, 1].map((i) =>
+    [120, 2500, 9000].map((hz, j) => {
+      const filter = bandpass(buffer.sampleRate, hz, 1),
+        scale = db(s["ms" + i + j]) - 1;
+      return (x) => x + scale * filter(x);
+    }),
+  );
+  for (let i = 0; i < l.length; i++) {
+    let mid = (l[i] + r[i]) * 0.5,
+      side = (l[i] - r[i]) * 0.5;
+    for (let j = 0; j < 3; j++) {
+      mid = filters[0][j](mid);
+      side = filters[1][j](side);
+    }
+    l[i] = mid + side;
+    r[i] = mid - side;
+  }
+}
+export function resonances(buffer, minimum) {
+  const bins = new Float64Array(2048),
+    peaks = [];
+  spectrum(buffer, [], bins);
+  const largest = Math.max(...bins);
+  for (let i = 10; i < bins.length - 10; i++) {
+    const hz = (i * buffer.sampleRate) / 4096;
+    if (
+      hz < 160 ||
+      hz > 15000 ||
+      bins[i] <= largest * 1e-5 ||
+      bins[i] < bins[i + 1] ||
+      bins[i] <= bins[i - 1]
+    )
+      continue;
+    let local = 0;
+    for (let j = 3; j <= 10; j++) local += bins[i - j] + bins[i + j];
+    const contrast = 10 * Math.log10(bins[i] / (local / 16 + 1e-20));
+    if (contrast >= minimum)
+      peaks.push({ hz: Math.round(hz), score: contrast * Math.sqrt(bins[i]) });
+  }
+  const result = [];
+  for (const p of peaks.sort((a, b) => b.score - a.score)) {
+    if (result.every((hz) => Math.abs(Math.log2(hz / p.hz)) > 0.15))
+      result.push(p.hz);
+    if (result.length === 4) break;
+  }
+  return result;
+}
+export function finish(buffer, s) {
+  if (s.msEq) midSide(buffer, s);
+  if (s.multi) multiband(buffer, s);
+  if (s.dynamic) reduceBand(buffer, s.dynHz, s.dynQ, s.dynThreshold, s.dynMax);
+  if (s.resonance) {
+    buffer.resonances = resonances(buffer, s.prominence);
+    for (const hz of buffer.resonances)
+      reduceBand(buffer, hz, 9, -38, s.resMax);
+  }
+}
+export function suggest(profile) {
+  const [bass, body, presence, air, sub, mud] = profile.regions;
+  const harsh = air > -12 || presence > -5;
+  const crest = profile.peak - profile.rms;
+  const s = {
+    tpEnabled: true,
+    tpCeiling: -1.2,
+    rumble: sub > -18 ? 32 : 20,
+    mudCut: mud > -8 ? 2 : 0,
+    mudHz: 270,
+    multi: crest > 11 || bass > -3,
+    dynamic: harsh || mud > -8,
+    dynHz: harsh ? (air > -12 ? 7200 : 3200) : 270,
+    dynMax: harsh ? 2.5 : 1.5,
+    dynThreshold: clamp(Math.round(profile.rms - 9), -50, -12),
+    centerBass: profile.correlation < 0.2 ? 65 : 0,
+  };
+  for (const [i, level] of [bass, body, Math.max(presence, air)].entries()) {
+    s["threshold" + i] = clamp(Math.round(profile.rms + level + 5), -44, -8);
+    s["ratio" + i] = i === 0 && bass > -3 ? 1.8 : crest > 11 ? 1.4 : 1.2;
+  }
+  return s;
+}

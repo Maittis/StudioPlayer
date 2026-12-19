@@ -53,3 +53,64 @@ test("24-bit signed PCM, float headroom and triangular dither", async () => {
   );
   assert.deepEqual(levels, new Set([-1, 0, 1]));
 });
+import { finish, finishingDefaults, suggest } from "./src/finishing.js";
+import { fingerprint } from "./src/reference.js";
+const power = (b) =>
+  Math.sqrt(b.getChannelData(0).reduce((sum, x) => sum + x * x, 0) / b.length);
+const sine = (hz, v = 0.5, side = false) =>
+  signal(
+    (i, c) =>
+      v * Math.sin((2 * Math.PI * i * hz) / 48000) * (side && c ? -1 : 1),
+  );
+test("dynamic EQ only cuts a loud in-band signal", () => {
+  const s = {
+    ...finishingDefaults(),
+    dynamic: true,
+    dynHz: 3000,
+    dynThreshold: -20,
+    dynMax: 6,
+  };
+  for (const [hz, v, limit] of [
+    [3000, 0.5, 0.55],
+    [3000, 0.01, 1.001],
+    [200, 0.5, 1.001],
+  ]) {
+    const b = sine(hz, v),
+      before = power(b);
+    finish(b, s);
+    const ratio = power(b) / before;
+    assert.ok(ratio < limit && ratio > limit - 0.08);
+  }
+});
+test("M/S EQ changes the center while preserving side", () => {
+  for (const side of [true, false]) {
+    const b = sine(2500, 0.3, side),
+      before = power(b);
+    finish(b, { ...finishingDefaults(), msEq: true, ms01: -6 });
+    assert.ok(Math.abs(power(b) / before - (side ? 1 : 0.501)) < 0.002);
+  }
+});
+test("multiband gain and resonance detection are frequency selective", () => {
+  const s = {
+    ...finishingDefaults(),
+    multi: true,
+    ratio0: 1,
+    ratio1: 1,
+    ratio2: 1,
+    trim0: -6,
+  };
+  for (const hz of [30, 8000]) {
+    const b = sine(hz),
+      before = power(b);
+    finish(b, s);
+    assert.ok(Math.abs(power(b) / before - (hz === 30 ? 0.53 : 1)) < 0.02);
+  }
+  const b = sine(2500),
+    before = power(b);
+  finish(b, { ...finishingDefaults(), resonance: true, resMax: 5 });
+  assert.ok(Math.abs(b.resonances[0] - 2500) < 10 && power(b) < before * 0.65);
+  assert.notDeepEqual(
+    suggest(fingerprint(sine(40))),
+    suggest(fingerprint(sine(7700))),
+  );
+});

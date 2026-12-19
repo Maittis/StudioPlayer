@@ -57,7 +57,7 @@ function transform(n) {
   };
 }
 // Integrate octave bands from Hann-windowed FFTs spread over the entire track.
-export function spectrum(buffer, regions = []) {
+export function spectrum(buffer, regions = [], detail) {
   const sums = [0, 0, 0, 0, 0, 0];
   const n = 4096,
     half = n / 2,
@@ -86,6 +86,7 @@ export function spectrum(buffer, regions = []) {
         const band = bins[i];
         const freq = (i * buffer.sampleRate) / n,
           power = re[i] ** 2 + im[i] ** 2;
+        if (detail) detail[i] += power;
         sums[freq < 150 ? 0 : freq < 1000 ? 1 : freq < 6000 ? 2 : 3] += power;
         if (freq < 32) sums[4] += power;
         if (freq >= 180 && freq < 380) sums[5] += power;
