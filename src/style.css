@@ -377,3 +377,39 @@ button:disabled {
     grid-template-columns: 1fr 1fr;
   }
 }
+.rack,
+#referenceTools {
+  padding: 16px;
+  background: #14161e;
+  border-radius: 12px;
+  margin: 16px 0;
+}
+.rack input[type="number"] {
+  width: 94px;
+  background: #161923;
+}
+.rack h3,
+summary {
+  font-size: 14px;
+  font-weight: 600;
+}
+summary {
+  cursor: pointer;
+}
+#clean,
+#bands {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(225px, 1fr));
+  column-gap: 16px;
+}
+#cuts button {
+  color: #ffb4a1;
+}
+#comparison {
+  font-variant-numeric: tabular-nums;
+  color: var(--green);
+  line-height: 1.6;
+}
+#referenceInfo {
+  overflow-wrap: anywhere;
+}

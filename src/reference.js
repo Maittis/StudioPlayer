@@ -1,0 +1,207 @@
+import { measure } from "./mastering.js";
+export const frequencies = [
+  31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000,
+];
+export const cleanDefaults = () => ({
+  rumble: 0,
+  mudHz: 300,
+  mudCut: 0,
+  reject: [],
+});
+export const corrections = () => ({
+  eq: frequencies.map(() => 0),
+  ...cleanDefaults(),
+});
+const bound = (v, min, max) => Math.min(max, Math.max(min, v));
+
+function transform(n) {
+  const half = n / 2;
+  const cos = Array.from({ length: half }, (_, i) =>
+    Math.cos((-2 * Math.PI * i) / n),
+  );
+  const sin = Array.from({ length: half }, (_, i) =>
+    Math.sin((-2 * Math.PI * i) / n),
+  );
+  return (re, im) => {
+    for (let i = 0, j = 0; i < n; i++) {
+      if (i < j) {
+        const a = re[j],
+          b = im[j];
+        re[j] = re[i];
+        im[j] = im[i];
+        re[i] = a;
+        im[i] = b;
+      }
+      let bit = half;
+      while (j & bit) {
+        j ^= bit;
+        bit >>= 1;
+      }
+      j ^= bit;
+    }
+    for (let size = 2; size <= n; size *= 2) {
+      for (let i = 0; i < n; i += size)
+        for (let j = 0; j < size / 2; j++) {
+          const a = i + j,
+            b = a + size / 2,
+            k = (j * n) / size;
+          const x = re[b] * cos[k] - im[b] * sin[k],
+            y = re[b] * sin[k] + im[b] * cos[k];
+          re[b] = re[a] - x;
+          im[b] = im[a] - y;
+          re[a] += x;
+          im[a] += y;
+        }
+    }
+  };
+}
+// Integrate octave bands from Hann-windowed FFTs spread over the entire track.
+export function spectrum(buffer) {
+  const n = 4096,
+    half = n / 2,
+    frames = Math.min(160, Math.ceil(buffer.length / half));
+  const powers = frequencies.map(() => 0),
+    re = new Float64Array(n),
+    im = new Float64Array(n);
+  const window = Float64Array.from(
+    re,
+    (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n),
+  );
+  const bins = Array.from({ length: half }, (_, i) =>
+    Math.round(Math.log2((i * buffer.sampleRate) / n / 31.5)),
+  );
+  const fft = transform(n);
+  for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
+    const data = buffer.getChannelData(ch);
+    for (let f = 0; f < frames; f++) {
+      const start = Math.floor(
+        (Math.max(0, data.length - n) * f) / Math.max(1, frames - 1),
+      );
+      im.fill(0);
+      for (let i = 0; i < n; i++) re[i] = (data[start + i] || 0) * window[i];
+      fft(re, im);
+      for (let i = 1; i < half; i++) {
+        const band = bins[i];
+        if (band >= 0 && band < powers.length)
+          powers[band] += re[i] ** 2 + im[i] ** 2;
+      }
+    }
+  }
+  const total = powers.reduce((a, b) => a + b, 0);
+  return powers.map((p) => 10 * Math.log10(Math.max(1e-9, p / (total || 1))));
+}
+export function fingerprint(buffer) {
+  const stats = measure(buffer);
+  if (!Number.isFinite(stats.lufs))
+    throw Error("No measurable signal. Check the source, mute and solo.");
+  return { ...stats, bands: spectrum(buffer) };
+}
+export function fit(source, ref, amount) {
+  const difference = ref.peak - ref.rms - (source.peak - source.rms);
+  const target = source.lufs + amount * (ref.lufs - source.lufs);
+  const compression = bound(-difference * amount, 0, 12);
+  const width =
+    source.sideRatio > 1e-5 ? bound(ref.sideRatio / source.sideRatio, 0, 2) : 1;
+  const eq = source.bands.map((level, i) => {
+    // Avoid extreme boosts into missing material.
+    if (level < -55) return 0;
+    return amount * bound((ref.bands[i] - level) * 0.82, -12, 9);
+  });
+  return {
+    eq,
+    target,
+    volume: bound(target - source.lufs, -60, 12),
+    width: 100 * (1 + amount * (width - 1)),
+    threshold:
+      compression > 0.5 ? bound(source.peak - compression * 1.7, -50, 0) : 0,
+    ratio: 1 + compression * 0.5,
+    protect: amount > 0,
+    ceiling: bound(source.peak + amount * (ref.peak - source.peak), -60, 0),
+  };
+}
+
+export function correctionStage(c, out) {
+  const input = c.createGain();
+  let tail = input;
+  function filter(type, frequency, q) {
+    const node = c.createBiquadFilter();
+    node.type = type;
+    node.frequency.value = frequency;
+    node.Q.value = q;
+    tail = tail.connect(node);
+    return node;
+  }
+  const eq = frequencies.map((f) => filter("peaking", f, 1.41));
+  // Eighth-order Butterworth high-pass. Web Audio expresses high-pass Q in dB.
+  const rumble = Array.from({ length: 4 }, (_, i) =>
+    filter(
+      "highpass",
+      0,
+      20 * Math.log10(1 / (2 * Math.cos(((2 * i + 1) * Math.PI) / 16))),
+    ),
+  );
+  const mud = filter("peaking", 300, 1);
+  const notches = Array.from({ length: 6 }, () =>
+    Array.from({ length: 4 }, () => filter("notch", 0, 10)),
+  );
+  tail.connect(out);
+  function update(s) {
+    eq.forEach((filter, i) => (filter.gain.value = s.eq[i]));
+    rumble.forEach((node) => (node.frequency.value = s.rumble));
+    mud.frequency.value = s.mudHz;
+    mud.gain.value = -s.mudCut;
+    notches.forEach((group, i) => {
+      const band = s.reject[i];
+      for (const node of group) {
+        node.frequency.value = band?.hz ?? 0;
+        node.Q.value = band ? bound(band.hz / band.span, 0.1, 1000) : 10;
+      }
+    });
+  }
+  return { input, update };
+}
+
+// Four overlapping Hann windows sum to 1.5 after analysis and synthesis.
+export function eraseBand(context, buffer, low, high) {
+  const n = 16384,
+    hop = n / 4,
+    fft = transform(n);
+  const first = Math.ceil((low * n) / buffer.sampleRate),
+    last = Math.min(n / 2, Math.floor((high * n) / buffer.sampleRate));
+  if (first > last || low < 0 || high <= low)
+    throw Error("Select a wider range below Nyquist");
+  const result = context.createBuffer(
+    buffer.numberOfChannels,
+    buffer.length,
+    buffer.sampleRate,
+  );
+  const re = new Float64Array(n),
+    im = new Float64Array(n);
+  const win = Float64Array.from(
+    re,
+    (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n),
+  );
+  for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
+    const data = buffer.getChannelData(ch),
+      out = result.getChannelData(ch);
+    for (let start = hop - n; start < data.length; start += hop) {
+      im.fill(0);
+      for (let i = 0; i < n; i++) re[i] = (data[start + i] || 0) * win[i];
+      fft(re, im);
+      for (let i = first; i <= last; i++) {
+        re[i] = im[i] = 0;
+        if (i) re[n - i] = im[n - i] = 0;
+      }
+      // Inverse via conjugation. Only the real component is needed.
+      for (let i = 0; i < n; i++) im[i] *= -1;
+      fft(re, im);
+      for (
+        let i = Math.max(0, -start);
+        i < Math.min(n, data.length - start);
+        i++
+      )
+        out[start + i] += (re[i] * win[i]) / (1.5 * n);
+    }
+  }
+  return result;
+}

@@ -1,3 +1,4 @@
+import { corrections, correctionStage } from "./reference.js";
 import { outputStage, masteringDefaults } from "./mastering.js";
 import { Mp3Encoder } from "@breezystack/lamejs";
 export const defaults = () => ({
@@ -47,13 +48,19 @@ export function strip(c, t, out) {
   update();
   return { input, update };
 }
-export const masterDefaults = () => ({ ...defaults(), ...masteringDefaults() });
+export const masterDefaults = () => ({
+  ...defaults(),
+  ...masteringDefaults(),
+  ...corrections(),
+});
 export function masterBus(c, settings, out) {
   const stage = outputStage(c, out),
     active = { ...masterDefaults(), ...settings },
-    chain = strip(c, active, stage.input);
+    cleanup = correctionStage(c, stage.input),
+    chain = strip(c, active, cleanup.input);
   function update(bypass = false) {
     Object.assign(active, masterDefaults(), bypass ? {} : settings);
+    cleanup.update(active);
     stage.update(active);
     chain.update();
   }
@@ -73,39 +80,7 @@ export function render(tracks, master, seconds) {
   }
   return c.startRendering();
 }
-export function profile(buffer) {
-  const sums = [0, 0, 0, 0];
-  for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
-    let bass = 0,
-      body = 0;
-    const a = buffer.getChannelData(ch);
-    const [l, h] = [180, 5500].map(
-      (f) => 1 - Math.exp((-2 * Math.PI * f) / buffer.sampleRate),
-    );
-    for (const x of a) {
-      bass += l * (x - bass);
-      body += h * (x - body);
-      sums[0] += bass * bass;
-      sums[1] += (body - bass) ** 2;
-      sums[2] += (x - body) ** 2;
-      sums[3] += x * x;
-    }
-  }
-  return sums.map(
-    (v) => 10 * Math.log10(1e-12 + v / buffer.length / buffer.numberOfChannels),
-  );
-}
 const clamp = (x, m) => Math.max(-m, Math.min(m, x));
-export function match(a, b) {
-  const d = b.map((v, i) => v - a[i]);
-  if (Math.min(a[3], b[3]) < -80) throw Error("Cannot match silence");
-  return {
-    low: clamp(d[0] - d[3], 9),
-    mid: clamp(d[1] - d[3], 9),
-    high: clamp(d[2] - d[3], 9),
-    volume: clamp(d[3], 12),
-  };
-}
 export function promptSettings(text) {
   const result = {};
   for (const [word, params] of Object.entries({

@@ -78,6 +78,10 @@ export function measure(buffer) {
     lufs: gated(Math.max(-70, gated(-70) - 10)),
     peak: 20 * Math.log10(peak),
     rms: 10 * Math.log10((left + right) / (2 * a.length)),
+    sideRatio: Math.sqrt(
+      Math.max(0, left + right - 2 * cross) /
+        Math.max(1e-15, left + right + 2 * cross),
+    ),
     correlation: left * right ? cross / Math.sqrt(left * right) : null,
   };
 }

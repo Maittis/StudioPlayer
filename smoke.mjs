@@ -1,3 +1,4 @@
+import { encode } from "./src/audio.js";
 import { measure } from "./src/mastering.js";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
@@ -110,10 +111,68 @@ try {
       await page.waitForFunction(() =>
         document
           .getElementById("status")
-          .textContent.includes("Matched average level"),
+          .textContent.includes("Matched reference"),
       );
     }
   }
+  assert.match(
+    await page.textContent("#comparison"),
+    /MP3 export vs reference/,
+  );
+  await page.click("#fresh");
+  const tones = [10, 50, 300, 1500, 3000];
+  const samples = Float32Array.from({ length: 44100 * 4 }, (_, i) =>
+    tones.reduce(
+      (s, f) => s + 0.1 * Math.sin((2 * Math.PI * f * i) / 44100),
+      0,
+    ),
+  );
+  const buffer = Buffer.from(
+    await encode(
+      {
+        sampleRate: 44100,
+        length: samples.length,
+        getChannelData: () => samples,
+      },
+      "wav",
+    ).arrayBuffer(),
+  );
+  await page.setInputFiles("#importAudio", {
+    name: "tones.wav",
+    mimeType: "audio/wav",
+    buffer,
+  });
+  await page.waitForSelector(".wave");
+  await page.click("#sub");
+  await page.click("#box");
+  await page.click("#hum50");
+  await page.fill("#hz", "1500");
+  await page.fill("#span", "40");
+  await page.click("#reject");
+  const project = await file("save");
+  await page.click("#fresh");
+  await page.setInputFiles("#open", project);
+  await page.waitForFunction(
+    () => document.querySelectorAll("#cuts button").length === 2,
+  );
+  await page.click("#finishMaster");
+  const filtered = await fs.readFile(await file("wav"));
+  const gains = tones.map((f) => {
+    let x = 0,
+      y = 0;
+    for (let i = 2 * 44100; i < 3 * 44100; i++) {
+      const a = filtered.readInt16LE(44 + 4 * i) / 32767;
+      x += a * Math.cos((2 * Math.PI * f * i) / 44100);
+      y += a * Math.sin((2 * Math.PI * f * i) / 44100);
+    }
+    return 20 * Math.log10((2 * Math.hypot(x, y)) / 4410);
+  });
+  console.log(
+    "Cut test (dB)",
+    Object.fromEntries(tones.map((f, i) => [f, gains[i]])),
+  );
+  assert.ok(gains[0] < -60 && gains[1] < -50 && gains[3] < -65);
+  assert.ok(Math.abs(gains[2] + 6) < 0.2 && Math.abs(gains[4]) < 0.2);
   await page.setViewportSize({ width: 375, height: 812 });
   assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
   if (process.env.CHECK_DOWNLOADS) {

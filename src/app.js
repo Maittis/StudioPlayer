@@ -1,3 +1,6 @@
+import { eraseBand } from "./reference.js";
+const prior = new WeakMap();
+import { cleanDefaults, frequencies, fingerprint, fit } from "./reference.js";
 import { styles, measure } from "./mastering.js";
 import { masterBus, masterDefaults } from "./audio.js";
 let bypass = false,
@@ -9,8 +12,6 @@ import {
   render,
   encode,
   tune,
-  profile,
-  match,
   promptSettings,
 } from "./audio.js";
 import { names, synth, instrument } from "./synth.js";
@@ -111,9 +112,9 @@ function slider(parent, t, key, title, min, max, step = 0.5) {
   Object.assign(input, { type: "range", min, max, step, value: t[key] });
   input.setAttribute("aria-label", title);
   v.textContent = +t[key].toFixed(2);
-  if (t === master)
+  if (t === master || t === master.eq)
     input.onpointerdown = () => {
-      undo = { ...master };
+      undo = { ...master, eq: [...master.eq] };
       $("undoMaster").disabled = false;
     };
   input.oninput = () => {
@@ -147,7 +148,7 @@ function controls(id, t) {
   control("ratio", "Ratio : 1", 1, 20);
   if (t === master) {
     control("width", "Width %", 0, 200, 1);
-    control("ceiling", "Ceiling dB", -6, 0, 0.1);
+    control("ceiling", "Ceiling dB", -60, 0, 0.1);
   } else control("echo", "Echo", 0, 1, 0.01);
 }
 function at(e) {
@@ -217,7 +218,8 @@ function draw() {
     $("lanes").append(row);
   });
   $("selected").textContent = selected?.name || "Select a track";
-  for (const id of ["tuneBtn", "remove"]) $(id).disabled = !selected;
+  for (const id of ["tuneBtn", "remove", "erase"]) $(id).disabled = !selected;
+  $("restore").disabled = !prior.has(selected);
   controls("controls", selected);
   controls("master", master);
 }
@@ -264,6 +266,27 @@ $("remove").onclick = () => {
   tracks = tracks.filter((t) => t !== selected);
   selected = tracks[0];
   draw();
+};
+$("erase").onclick = () => {
+  if (!$("lower").reportValidity() || !$("upper").reportValidity()) return;
+  const low = +$("lower").value,
+    high = +$("upper").value;
+  if (low >= high)
+    return msg("Choose an upper frequency above the lower frequency");
+  stop();
+  const result = eraseBand(c, selected.buffer, low, high);
+  prior.set(selected, { buffer: selected.buffer, original: selected.original });
+  selected.buffer = result;
+  delete selected.original;
+  draw();
+  msg("Erased " + low + "–" + high + " Hz from " + selected.name);
+};
+$("restore").onclick = () => {
+  stop();
+  Object.assign(selected, prior.get(selected));
+  prior.delete(selected);
+  draw();
+  msg("Restored previous track audio");
 };
 $("tuneBtn").onclick = () => {
   stop();
@@ -482,6 +505,18 @@ $("take").onclick = async () => {
 };
 let undo = null;
 function refreshMaster() {
+  renderCuts();
+  const target = $("target");
+  target.querySelector("[data-custom]")?.remove();
+  if (![...target.options].some((o) => +o.value === master.target)) {
+    const option = new Option(
+      master.target.toFixed(2) + " LUFS · Custom",
+      master.target,
+    );
+    option.dataset.custom = "true";
+    target.add(option);
+  }
+
   $("target").value = master.target;
   $("protect").classList.toggle("active", master.protect);
   $("protect").setAttribute("aria-pressed", master.protect);
@@ -496,12 +531,13 @@ function refreshMaster() {
 }
 function invalidate() {
   revision++;
+  $("comparison").textContent = "";
   for (const id of ["lufs", "maxPeak", "rms", "correlation"])
     $(id).textContent = "—";
   $("report").textContent = "Analyze the full mix to refresh measurements.";
 }
 function applyMaster(params, description) {
-  undo = { ...master };
+  undo = { ...master, eq: [...master.eq] };
   bypass = false;
   Object.assign(master, params);
   invalidate();
@@ -509,6 +545,7 @@ function applyMaster(params, description) {
   msg(description);
 }
 function displayStats(stats, description) {
+  compareReference(stats, "Master");
   const fmt = (x) => (Number.isFinite(x) ? x.toFixed(1) : "—");
   $("lufs").textContent = fmt(stats.lufs);
   $("maxPeak").textContent = fmt(stats.peak);
@@ -550,7 +587,13 @@ for (const [style, params] of Object.entries(styles)) {
   button.textContent = style;
   button.onclick = () =>
     applyMaster(
-      { ...masterDefaults(), target: master.target, ...params, protect: true },
+      {
+        ...masterDefaults(),
+        ...currentCuts(),
+        target: master.target,
+        ...params,
+        protect: true,
+      },
       style + " applied",
     );
   $("styles").append(button);
@@ -607,58 +650,137 @@ async function analyze(normalize) {
 }
 $("analyze").onclick = () => analyze(false);
 $("normalize").onclick = () => analyze(true);
-let reference;
+let reference,
+  requestId = 0;
+function currentCuts() {
+  const { rumble, mudHz, mudCut, reject } = master;
+  return { rumble, mudHz, mudCut, reject };
+}
+function renderCuts() {
+  $("clean").replaceChildren();
+  slider($("clean"), master, "rumble", "Rumble Hz", 0, 150, 1);
+  slider($("clean"), master, "mudHz", "Mud Hz", 120, 650, 1);
+  slider($("clean"), master, "mudCut", "Depth dB", 0, 36, 0.5);
+  $("cuts").replaceChildren();
+  master.reject.forEach(({ hz, span }, i) => {
+    const button = document.createElement("button");
+    button.textContent = hz + " Hz · " + span + " Hz wide ×";
+    button.title = "Remove notch";
+    button.onclick = () =>
+      applyMaster(
+        { reject: master.reject.filter((_, j) => i !== j) },
+        "Notch removed",
+      );
+    $("cuts").append(button);
+  });
+  $("bands").replaceChildren();
+  frequencies.forEach((f, i) =>
+    slider($("bands"), master.eq, i, f + " Hz", -12, 12, 0.1),
+  );
+}
+function addNotch(hz, span) {
+  if (master.reject.length >= 6) return msg("Remove a notch first");
+  if (master.reject.some((b) => b.hz === hz))
+    return msg("That center is already cut");
+  applyMaster(
+    { reject: [...master.reject, { hz, span }] },
+    "Rejecting " + hz + " Hz",
+  );
+}
+$("reject").onclick = () => {
+  for (const id of ["hz", "span"])
+    if (!$(id).value || !$(id).reportValidity())
+      return msg("Enter a valid frequency and width");
+  addNotch(+$("hz").value, +$("span").value);
+};
+$("flat").onclick = () =>
+  applyMaster(cleanDefaults(), "Frequency cuts cleared");
+$("sub").onclick = () => applyMaster({ rumble: 30 }, "High-pass enabled");
+$("box").onclick = () => applyMaster({ mudHz: 300, mudCut: 6 }, "Mud reduced");
+for (const hz of [50, 60]) $("hum" + hz).onclick = () => addNotch(hz, 3);
 $("blend").oninput = () => {
   $("strength").textContent = $("blend").value + "%";
 };
-$("rematch").onclick = async () => matchReference(reference);
+$("rematch").onclick = () => matchReference(reference);
+function describeReference() {
+  $("referenceTools").hidden = !reference;
+  if (!reference) return;
+  const { name, lufs, peak, rms, correlation } = reference;
+  $("referenceInfo").textContent =
+    name +
+    " · " +
+    lufs.toFixed(2) +
+    " LUFS · " +
+    peak.toFixed(2) +
+    " dBFS peak · " +
+    (peak - rms).toFixed(1) +
+    " dB crest · correlation " +
+    (correlation?.toFixed(2) ?? "—");
+}
+function compareReference(info, label) {
+  if (!reference) return;
+  const delta = (a, b) => (a > b ? "+" : "") + (a - b).toFixed(2);
+  $("comparison").textContent =
+    label +
+    " vs reference · " +
+    delta(info.lufs, reference.lufs) +
+    " LU · " +
+    delta(info.peak, reference.peak) +
+    " dB peak · " +
+    delta(info.peak - info.rms, reference.peak - reference.rms) +
+    " dB crest";
+}
 files("ref", async (f) => {
+  const id = ++requestId;
   const buffer = await decode(f);
-  const candidate = {
-    name: f.name,
-    bands: profile(buffer),
-    info: measure(buffer),
-  };
-  await matchReference(candidate);
+  if (id !== requestId) return;
+  reference = { name: f.name, ...fingerprint(buffer) };
+  describeReference();
+  await matchReference(reference);
 });
 async function matchReference(candidate) {
-  const version = revision;
-  const mix = await render(tracks, defaults(), length());
-  if (version !== revision) return;
-  const settings = match(profile(mix), candidate.bands);
-  reference = candidate;
-  $("referenceTools").hidden = false;
-  const info = candidate.info;
+  const version = revision,
+    id = ++requestId;
   const amount = +$("blend").value / 100;
-  for (const key in settings) settings[key] *= amount;
-  applyMaster(
-    {
-      ...masterDefaults(),
-      target: master.target,
-      ...settings,
-      protect: amount > 0,
-    },
-    "Matched average level and three frequency bands to " + candidate.name,
-  );
-  $("referenceInfo").textContent =
-    "Last match · " +
-    $("blend").value +
-    "% · " +
-    candidate.name +
-    " · " +
-    info.lufs.toFixed(1) +
-    " LUFS · " +
-    info.peak.toFixed(1) +
-    " dBFS · EQ changes " +
-    [settings.low, settings.mid, settings.high]
-      .map((v) => v.toFixed(1))
-      .join(" / ") +
-    " dB";
+  const base = { ...masterDefaults(), ...currentCuts() };
+  $("rematch").disabled = true;
+  $("comparison").textContent = "Analyzing mix…";
+  try {
+    const original = fingerprint(await render(tracks, base, length()));
+    const settings = { ...base, ...fit(original, candidate, amount) };
+    let stats;
+    for (let pass = 0; pass < 4; pass++) {
+      if (version !== revision || id !== requestId) return;
+      $("comparison").textContent = "Matching loudness · pass " + (pass + 1);
+      stats = measure(await render(tracks, settings, length()));
+      const error = settings.target - stats.lufs;
+      if (!Number.isFinite(error))
+        throw Error("No measurable output after processing");
+      if (pass === 3 || Math.abs(error) < 0.1 || !amount) break;
+      const volume = Math.max(-60, Math.min(12, settings.volume + error));
+      if (volume === settings.volume) break;
+      settings.volume = volume;
+    }
+    if (version !== revision || id !== requestId) return;
+    applyMaster(settings, "Matched reference · " + candidate.name);
+    displayStats(
+      stats,
+      "Measured master · " + Math.round(amount * 100) + "% reference strength",
+    );
+    $("matchEq").open = true;
+  } catch (e) {
+    $("comparison").textContent = e.message;
+    msg(e.message);
+  } finally {
+    if (id === requestId) $("rematch").disabled = false;
+  }
 }
 function resetSessionMaster(settings = {}) {
   undo = null;
   bypass = false;
   Object.assign(master, masterDefaults(), settings);
+  requestId++;
+  $("rematch").disabled = false;
   reference = null;
   $("referenceTools").hidden = true;
   $("blend").value = 100;
@@ -708,7 +830,14 @@ $("save").onclick = () => {
       };
     });
   const header = new TextEncoder().encode(
-    JSON.stringify({ items, master, rows, bpm: bpm() }),
+    JSON.stringify({
+      items,
+      master,
+      reference,
+      blend: $("blend").value,
+      rows,
+      bpm: bpm(),
+    }),
   );
   download(
     new Blob([new Uint32Array([header.length]), header, ...buffers], {
@@ -743,6 +872,10 @@ files("open", async (f) => {
   rows = session.rows;
   $("tempo").value = session.bpm;
   resetSessionMaster(session.master);
+  reference = session.reference;
+  $("blend").value = session.blend ?? 100;
+  $("blend").oninput();
+  describeReference();
   update();
   $("project").textContent = f.name;
   grid();
@@ -763,7 +896,12 @@ for (const format of ["wav", "mp3"])
     if (clipped && !confirm("Mix exceeds 0 dBFS. Export with clipping?"))
       return msg("Lower master gain and export again");
     msg("Rendered " + format);
-    await download(encode(mix, format), "studio-mix." + format);
+    const file = encode(mix, format);
+    if (reference) {
+      const exported = await decode(file);
+      compareReference(measure(exported), format.toUpperCase() + " export");
+    }
+    await download(file, "studio-mix." + format);
   };
 rows.forEach((r, k) =>
   add(

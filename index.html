@@ -73,7 +73,7 @@
               Mastering <span>STEREO BUS</span
               ><button id="compare" aria-pressed="false">Bypass</button
               ><label
-                >Match reference<input id="ref" type="file" accept="audio/*"
+                >Load reference<input id="ref" type="file" accept="audio/*"
               /></label>
             </h2>
             <div id="meters">
@@ -117,6 +117,7 @@
             <div id="master"></div>
             <div id="referenceTools" hidden>
               <p id="referenceInfo"></p>
+              <div id="comparison"></div>
               <div class="control">
                 Match %<input
                   type="range"
@@ -127,8 +128,58 @@
                   value="100"
                 /><span id="strength">100%</span>
               </div>
-              <button id="rematch">Apply blend</button>
+              <button id="rematch">Master like reference</button>
             </div>
+            <div class="rack">
+              <h2>
+                Frequency cleanup <span>POST-EQ</span
+                ><button id="flat">Clear cuts</button>
+              </h2>
+              <div class="masterRow">
+                <button id="sub">Cut rumble · 30 Hz</button
+                ><button id="box">Reduce mud · 300 Hz</button
+                ><button id="hum50">50 Hz hum</button
+                ><button id="hum60">60 Hz hum</button>
+              </div>
+              <div id="clean"></div>
+              <p>
+                Rumble rolls off at 48 dB/octave. Set it to zero to disable. Mud
+                depth is attenuation in dB.
+              </p>
+              <h3>Reject a frequency</h3>
+              <div class="masterRow">
+                <label
+                  >Center Hz
+                  <input
+                    id="hz"
+                    type="number"
+                    min="20"
+                    max="20000"
+                    step="0.1"
+                    value="250"
+                /></label>
+                <label
+                  >Width Hz
+                  <input
+                    id="span"
+                    type="number"
+                    min="1"
+                    max="10000"
+                    step="0.1"
+                    value="60"
+                /></label>
+                <button id="reject">Add deep notch</button>
+              </div>
+              <p>
+                Up to six cuts. The center is rejected most strongly. Wider cuts
+                also remove nearby musical content.
+              </p>
+              <div class="masterRow" id="cuts"></div>
+            </div>
+            <details class="rack" id="matchEq">
+              <summary>Reference EQ · 10 bands</summary>
+              <div id="bands"></div>
+            </details>
             <button class="green" id="finishMaster">Export master ↗</button>
           </section>
         </div>
@@ -144,6 +195,37 @@
             <div id="controls"></div>
             <button id="tuneBtn">Tune mono · chromatic</button
             ><button id="remove">Delete</button>
+            <div class="rack">
+              <h3>Erase frequency range</h3>
+              <p>
+                Selected track only. This removes musical content in the range
+                too. Undo before closing the project.
+              </p>
+              <div class="masterRow">
+                <label
+                  >From Hz
+                  <input
+                    required
+                    type="number"
+                    id="lower"
+                    min="0"
+                    max="20000"
+                    value="0"
+                /></label>
+                <label
+                  >To Hz
+                  <input
+                    required
+                    type="number"
+                    id="upper"
+                    min="1"
+                    max="22050"
+                    value="30"
+                /></label>
+                <button id="erase">Erase band</button
+                ><button id="restore">Undo erase</button>
+              </div>
+            </div>
           </section>
         </aside>
       </div>

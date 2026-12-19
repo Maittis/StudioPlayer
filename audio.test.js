@@ -1,6 +1,7 @@
+import { fingerprint, fit } from "./src/reference.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { period, encode, match, promptSettings, tune } from "./src/audio.js";
+import { period, encode, promptSettings, tune } from "./src/audio.js";
 const a = Float32Array.from(
   { length: 44100 },
   (_, i) => 0.5 * Math.sin((i * 2 * Math.PI * 452) / 44100),
@@ -13,7 +14,7 @@ test("correct 452 Hz to A4", () => {
 });
 test("mastering", () => {
   assert.equal(promptSettings("warm and loud").volume, 6);
-  assert.equal(match([-30, -30, -30, -20], [-25, -28, -28, -18]).low, 3);
+
   assert.throws(() => promptSettings("unknown"));
 });
 test("stereo encoders", async () => {
@@ -43,4 +44,59 @@ test("K-weighted gated loudness and phase at 48 kHz", () => {
   assert.equal(measure(buffer).correlation, -1);
   tone.fill(0);
   assert.equal(measure(buffer).lufs, -Infinity);
+});
+test("reference fit tracks loudness, frequency tilt, dynamics and side energy", () => {
+  function audio(gain) {
+    const samples = Float32Array.from(
+      { length: 44100 },
+      (_, i) =>
+        0.1 * Math.sin((2 * Math.PI * 125 * i) / 44100) +
+        gain * Math.sin((2 * Math.PI * 4000 * i) / 44100),
+    );
+    return {
+      numberOfChannels: 2,
+      length: samples.length,
+      sampleRate: 44100,
+      getChannelData: () => samples,
+    };
+  }
+  const mix = fingerprint(audio(0.1)),
+    ref = fingerprint(audio(0.2));
+  assert.ok(fit(mix, ref, 1).eq[7] > 0);
+  assert.ok(fit(mix, ref, 1).eq[2] < 0);
+  const settings = fit(
+    { ...mix, sideRatio: 0.25 },
+    { ...ref, sideRatio: 0.375, peak: ref.peak - 4 },
+    1,
+  );
+  assert.equal(settings.target, ref.lufs);
+  assert.equal(settings.width, 150);
+  assert.ok(settings.threshold < 0);
+  assert.equal(fit(mix, ref, 0).volume, 0);
+});
+import { eraseBand } from "./src/reference.js";
+test("spectral erase removes 200–400 Hz while preserving 1 kHz", () => {
+  const data = Float32Array.from(
+    { length: 88200 },
+    (_, i) =>
+      0.2 * Math.sin((i * 2 * Math.PI * 300) / 44100) +
+      0.4 * Math.sin((i * 2 * Math.PI * 1000) / 44100),
+  );
+  const output = new Float32Array(data.length);
+  eraseBand(
+    { createBuffer: () => ({ getChannelData: () => output }) },
+    {
+      sampleRate: 44100,
+      length: data.length,
+      numberOfChannels: 1,
+      getChannelData: () => data,
+    },
+    200,
+    400,
+  );
+  for (let i = 16384; i < data.length - 16384; i++)
+    assert.ok(
+      Math.abs(output[i] - 0.4 * Math.sin((i * 2 * Math.PI * 1000) / 44100)) <
+        0.0001,
+    );
 });
