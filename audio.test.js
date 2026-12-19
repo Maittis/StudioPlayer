@@ -23,3 +23,24 @@ test("stereo encoders", async () => {
   const mp3 = encode(b, "mp3");
   assert.ok(mp3.size > 20000);
 });
+import { measure } from "./src/mastering.js";
+test("K-weighted gated loudness and phase at 48 kHz", () => {
+  const tone = Float32Array.from(
+    { length: 48000 },
+    (_, i) => 0.1 * Math.sin((2 * Math.PI * 1000 * i) / 48000),
+  );
+  const buffer = {
+    length: tone.length,
+    sampleRate: 48000,
+    numberOfChannels: 2,
+    getChannelData: () => tone,
+  };
+  const stats = measure(buffer);
+  assert.ok(Math.abs(stats.lufs + 20) < 0.1);
+  assert.ok(Math.abs(stats.peak + 20) < 0.001);
+  assert.equal(stats.correlation, 1);
+  buffer.getChannelData = (i) => (i ? tone.map((x) => -x) : tone);
+  assert.equal(measure(buffer).correlation, -1);
+  tone.fill(0);
+  assert.equal(measure(buffer).lufs, -Infinity);
+});

@@ -323,3 +323,57 @@ select {
   padding: 6px;
   border-radius: 6px;
 }
+#lab {
+  scroll-margin: 16px;
+  border-color: #44665e;
+}
+#meters {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+#meters div {
+  border-radius: 9px;
+  background: #11141b;
+  padding: 14px;
+  color: #adb7c8;
+  font-size: 12px;
+}
+#meters strong {
+  display: block;
+  font: 22px monospace;
+  color: var(--green);
+  margin-top: 6px;
+}
+.masterRow {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin: 14px 0;
+}
+#report,
+#referenceInfo {
+  font-size: 13px;
+  line-height: 1.5;
+  letter-spacing: 0;
+}
+#report {
+  color: #c4e5de;
+}
+#styles button {
+  background: #38314d;
+  color: #e8ddff;
+}
+#styles button.active {
+  background: #c2a7ff;
+  color: #231932;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (max-width: 620px) {
+  #meters {
+    grid-template-columns: 1fr 1fr;
+  }
+}

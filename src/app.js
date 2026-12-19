@@ -1,3 +1,7 @@
+import { styles, measure } from "./mastering.js";
+import { masterBus, masterDefaults } from "./audio.js";
+let bypass = false,
+  revision = 0;
 if (window.StudioAndroid) document.querySelector("nav a")?.remove();
 import {
   defaults,
@@ -15,9 +19,9 @@ const $ = (id) => document.getElementById(id),
 window.onunhandledrejection = (e) => msg(e.reason.message || String(e.reason));
 window.onerror = (s) => msg(s);
 const c = new AudioContext(),
-  master = defaults(),
+  master = masterDefaults(),
   analyser = c.createAnalyser(),
-  bus = strip(c, master, analyser);
+  bus = masterBus(c, master, analyser);
 analyser.connect(c.destination);
 const colors = ["#62ebbd", "#bb9cff", "#f9ba72", "#75baff", "#ef8fab"];
 let tracks = [],
@@ -69,7 +73,7 @@ function seek(pos) {
 function update() {
   for (const s of sources)
     s.channel.update(s.track.solo || !tracks.some((t) => t.solo));
-  bus.update();
+  bus.update(bypass);
 }
 function play() {
   c.resume();
@@ -107,7 +111,13 @@ function slider(parent, t, key, title, min, max, step = 0.5) {
   Object.assign(input, { type: "range", min, max, step, value: t[key] });
   input.setAttribute("aria-label", title);
   v.textContent = +t[key].toFixed(2);
+  if (t === master)
+    input.onpointerdown = () => {
+      undo = { ...master };
+      $("undoMaster").disabled = false;
+    };
   input.oninput = () => {
+    invalidate();
     t[key] = +input.value;
     v.textContent = input.value;
     update();
@@ -135,7 +145,10 @@ function controls(id, t) {
   control("high", "High dB", -12, 12);
   control("threshold", "Comp dB", -60, 0);
   control("ratio", "Ratio : 1", 1, 20);
-  if (t !== master) control("echo", "Echo", 0, 1, 0.01);
+  if (t === master) {
+    control("width", "Width %", 0, 200, 1);
+    control("ceiling", "Ceiling dB", -6, 0, 0.1);
+  } else control("echo", "Echo", 0, 1, 0.01);
 }
 function at(e) {
   return (
@@ -146,6 +159,7 @@ function at(e) {
 }
 $("ruler").onclick = (e) => seek(at(e));
 function draw() {
+  invalidate();
   $("count").textContent = tracks.length + " TRACKS";
   $("lanes").replaceChildren();
   $("ruler").replaceChildren();
@@ -466,21 +480,192 @@ $("take").onclick = async () => {
   add("Keys", await ctx.startRendering(), { start: at });
   draw();
 };
+let undo = null;
+function refreshMaster() {
+  $("target").value = master.target;
+  $("protect").classList.toggle("active", master.protect);
+  $("protect").setAttribute("aria-pressed", master.protect);
+  $("compare").classList.toggle("active", bypass);
+  $("compare").setAttribute("aria-pressed", bypass);
+  $("compare").textContent = bypass
+    ? "Listening to original · Restore"
+    : "Bypass";
+  $("undoMaster").disabled = !undo;
+  controls("master", master);
+  update();
+}
+function invalidate() {
+  revision++;
+  for (const id of ["lufs", "maxPeak", "rms", "correlation"])
+    $(id).textContent = "—";
+  $("report").textContent = "Analyze the full mix to refresh measurements.";
+}
+function applyMaster(params, description) {
+  undo = { ...master };
+  bypass = false;
+  Object.assign(master, params);
+  invalidate();
+  refreshMaster();
+  msg(description);
+}
+function displayStats(stats, description) {
+  const fmt = (x) => (Number.isFinite(x) ? x.toFixed(1) : "—");
+  $("lufs").textContent = fmt(stats.lufs);
+  $("maxPeak").textContent = fmt(stats.peak);
+  $("rms").textContent = fmt(stats.rms);
+  $("correlation").textContent = stats.correlation?.toFixed(2) ?? "—";
+  $("report").textContent =
+    description +
+    (stats.peak > 0
+      ? " · Clipping risk. Lower gain or enable soft clip."
+      : "") +
+    (stats.correlation < 0 ? " · Check phase cancellation in mono." : "");
+}
+$("jump").onclick = () => $("lab").scrollIntoView({ behavior: "smooth" });
+$("finishMaster").onclick = () => $("exportBtn").click();
+$("target").onchange = () => {
+  master.target = +$("target").value;
+  invalidate();
+};
+$("protect").onclick = () =>
+  applyMaster({ protect: !master.protect }, "Soft clip updated");
+$("resetMaster").onclick = () => applyMaster(masterDefaults(), "Master reset");
+$("undoMaster").onclick = () => {
+  const saved = undo;
+  applyMaster(saved, "Previous master restored");
+  undo = null;
+  refreshMaster();
+};
+$("compare").onclick = () => {
+  bypass = !bypass;
+  refreshMaster();
+  msg(
+    bypass
+      ? "Monitoring original · export still uses the master"
+      : "Monitoring master",
+  );
+};
+for (const [style, params] of Object.entries(styles)) {
+  const button = document.createElement("button");
+  button.textContent = style;
+  button.onclick = () =>
+    applyMaster(
+      { ...masterDefaults(), target: master.target, ...params, protect: true },
+      style + " applied",
+    );
+  $("styles").append(button);
+}
 document.querySelector("form").onsubmit = (e) => {
   e.preventDefault();
-  Object.assign(master, promptSettings($("prompt").value));
-  update();
-  controls("master", master);
-  msg("Master settings applied");
+  applyMaster(promptSettings($("prompt").value), "Master settings applied");
 };
+async function analyze(normalize) {
+  const version = revision,
+    settings = { ...master };
+  $("normalize").disabled = $("analyze").disabled = true;
+  try {
+    if (!tracks.length) throw Error("Add audio before analyzing");
+    $("report").textContent = "Measuring full mix…";
+    if (normalize) settings.protect = true;
+    let stats;
+    for (let pass = 0; pass < 4; pass++) {
+      const mix = await render(tracks, settings, length());
+      if (version !== revision) return;
+      stats = measure(mix);
+      if (!Number.isFinite(stats.lufs))
+        throw Error("No measurable signal · check mute and solo");
+      if (
+        !normalize ||
+        pass === 3 ||
+        Math.abs(settings.target - stats.lufs) < 0.15
+      )
+        break;
+      const gain = Math.max(
+        -60,
+        Math.min(12, settings.volume + settings.target - stats.lufs),
+      );
+      if (gain === settings.volume) break;
+      settings.volume = gain;
+    }
+    if (normalize) applyMaster(settings, "Target processing complete");
+    const error = Math.abs(settings.target - stats.lufs);
+    displayStats(
+      stats,
+      normalize
+        ? error < 0.3
+          ? "Target reached"
+          : "Target missed by " +
+            error.toFixed(1) +
+            " LU · adjust dynamics or choose a quieter target"
+        : "Measured master · full arrangement",
+    );
+  } catch (e) {
+    $("report").textContent = e.message;
+  } finally {
+    $("analyze").disabled = $("normalize").disabled = false;
+  }
+}
+$("analyze").onclick = () => analyze(false);
+$("normalize").onclick = () => analyze(true);
+let reference;
+$("blend").oninput = () => {
+  $("strength").textContent = $("blend").value + "%";
+};
+$("rematch").onclick = async () => matchReference(reference);
 files("ref", async (f) => {
-  const ref = await decode(f),
-    mix = await render(tracks, defaults(), length());
-  Object.assign(master, defaults(), match(profile(mix), profile(ref)));
-  update();
-  controls("master", master);
-  msg("Matched average level and three frequency bands to " + f.name);
+  const buffer = await decode(f);
+  const candidate = {
+    name: f.name,
+    bands: profile(buffer),
+    info: measure(buffer),
+  };
+  await matchReference(candidate);
 });
+async function matchReference(candidate) {
+  const version = revision;
+  const mix = await render(tracks, defaults(), length());
+  if (version !== revision) return;
+  const settings = match(profile(mix), candidate.bands);
+  reference = candidate;
+  $("referenceTools").hidden = false;
+  const info = candidate.info;
+  const amount = +$("blend").value / 100;
+  for (const key in settings) settings[key] *= amount;
+  applyMaster(
+    {
+      ...masterDefaults(),
+      target: master.target,
+      ...settings,
+      protect: amount > 0,
+    },
+    "Matched average level and three frequency bands to " + candidate.name,
+  );
+  $("referenceInfo").textContent =
+    "Last match · " +
+    $("blend").value +
+    "% · " +
+    candidate.name +
+    " · " +
+    info.lufs.toFixed(1) +
+    " LUFS · " +
+    info.peak.toFixed(1) +
+    " dBFS · EQ changes " +
+    [settings.low, settings.mid, settings.high]
+      .map((v) => v.toFixed(1))
+      .join(" / ") +
+    " dB";
+}
+function resetSessionMaster(settings = {}) {
+  undo = null;
+  bypass = false;
+  Object.assign(master, masterDefaults(), settings);
+  reference = null;
+  $("referenceTools").hidden = true;
+  $("blend").value = 100;
+  $("blend").oninput();
+  refreshMaster();
+}
+refreshMaster();
 async function download(blob, name) {
   if (window.StudioAndroid) {
     const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -505,7 +690,7 @@ $("fresh").onclick = () => {
   offset = 0;
   tracks = [];
   selected = null;
-  Object.assign(master, defaults());
+  resetSessionMaster();
   update();
   $("project").textContent = "Untitled";
   draw();
@@ -557,7 +742,7 @@ files("open", async (f) => {
   selected = tracks[0];
   rows = session.rows;
   $("tempo").value = session.bpm;
-  Object.assign(master, session.master);
+  resetSessionMaster(session.master);
   update();
   $("project").textContent = f.name;
   grid();

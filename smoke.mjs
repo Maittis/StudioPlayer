@@ -1,3 +1,4 @@
+import { measure } from "./src/mastering.js";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
 import assert from "node:assert/strict";
@@ -20,6 +21,36 @@ try {
   });
   page.on("dialog", (d) => d.accept());
   await page.goto(server.resolvedUrls.local[0]);
+  await page.click("#jump");
+  await page.getByRole("button", { name: "Vocal focus" }).click();
+  await page.click("#normalize");
+  await page.waitForFunction(
+    () => document.querySelector("#lufs").textContent !== "—",
+  );
+  console.log(
+    await page.textContent("#report"),
+    await page.textContent("#lufs"),
+  );
+  await page.click("#compare");
+  assert.equal(await page.getAttribute("#compare", "aria-pressed"), "true");
+  await page.click("#compare");
+  await page.click("#finishMaster");
+  const wave = await fs.readFile(await file("wav"));
+  const frames = (wave.length - 44) / 4;
+  const stats = measure({
+    length: frames,
+    numberOfChannels: 2,
+    sampleRate: 44100,
+    getChannelData: (ch) =>
+      Float32Array.from(
+        { length: frames },
+        (_, i) => wave.readInt16LE(44 + 4 * i + ch * 2) / 32767,
+      ),
+  });
+  console.log("Master WAV", stats);
+  assert.ok(Math.abs(stats.lufs + 14) < 0.3);
+  assert.ok(stats.peak <= -0.99);
+  await page.click("#resetMaster");
   await page.click("#play");
   await page.waitForFunction(() => document.querySelector("meter").value > -60);
   await page.click("#play");

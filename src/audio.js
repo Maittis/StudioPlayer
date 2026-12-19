@@ -1,3 +1,4 @@
+import { outputStage, masteringDefaults } from "./mastering.js";
 import { Mp3Encoder } from "@breezystack/lamejs";
 export const defaults = () => ({
   volume: 0,
@@ -46,9 +47,22 @@ export function strip(c, t, out) {
   update();
   return { input, update };
 }
+export const masterDefaults = () => ({ ...defaults(), ...masteringDefaults() });
+export function masterBus(c, settings, out) {
+  const stage = outputStage(c, out),
+    active = { ...masterDefaults(), ...settings },
+    chain = strip(c, active, stage.input);
+  function update(bypass = false) {
+    Object.assign(active, masterDefaults(), bypass ? {} : settings);
+    stage.update(active);
+    chain.update();
+  }
+  update();
+  return { input: chain.input, update };
+}
 export function render(tracks, master, seconds) {
   const c = new OfflineAudioContext(2, Math.ceil(seconds * 44100), 44100);
-  const bus = strip(c, master, c.destination);
+  const bus = masterBus(c, master, c.destination);
   for (const t of tracks) {
     if (!t.buffer || t.mute || (!t.solo && tracks.some((x) => x.solo)))
       continue;
@@ -102,7 +116,12 @@ export function promptSettings(text) {
     punchy: { threshold: -16, ratio: 3, volume: 3 },
     loud: { threshold: -20, ratio: 5, volume: 6 },
     soft: { high: -3, volume: -3 },
-    reset: defaults(),
+    wide: { width: 130 },
+    mono: { width: 0 },
+    vocal: { mid: 2, high: 1 },
+    smooth: { threshold: -18, ratio: 2, high: -1 },
+    protect: { protect: true },
+    reset: masterDefaults(),
   })) {
     if (text.toLowerCase().includes(word)) Object.assign(result, params);
   }
