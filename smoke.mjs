@@ -126,6 +126,20 @@ try {
   await page.waitForFunction(() =>
     document.getElementById("sourceName").textContent.includes("Project mix"),
   );
+  assert.equal(await page.locator("#profiles button").count(), 4);
+  await page.locator("#profiles button").last().click();
+  await page.check("#recordedLevel");
+  assert.match(await page.textContent("#profilePlan"), /-24.8 LUFS/);
+  await page.uncheck("#recordedLevel");
+  await page.click("#runProfile");
+  await page.waitForFunction(() =>
+    document
+      .querySelector("#profilePlan")
+      .textContent.includes("Warm Body rendered"),
+  );
+  assert.equal(await page.inputValue("#tpFactor"), "8");
+  assert.equal(+(await page.inputValue("#target")), -14);
+  await page.click("#undoMaster");
   await page.click("#adaptive");
   await page.waitForSelector("#result[src]");
   await page.waitForFunction(() =>

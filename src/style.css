@@ -1260,3 +1260,43 @@ dialog {
   background: var(--green);
   color: #10141b;
 }
+#lab #profilePanel {
+  margin-bottom: 20px;
+}
+#drop {
+  scroll-margin-top: 110px;
+}
+#profiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+#lab #profiles button {
+  display: grid;
+  gap: 7px;
+  text-align: left;
+  padding: 15px;
+  white-space: normal;
+  background: #101319;
+  border: 1px solid #424854;
+}
+#lab #profiles button[aria-pressed="true"] {
+  border-color: var(--green);
+  background: #142723;
+  color: var(--green);
+}
+#profiles span,
+#profiles small {
+  color: #c2cad4;
+  font: 13px system-ui;
+  background: none;
+  padding: 0;
+}
+#profiles small {
+  font: 12px monospace;
+}
+#lab #profilePlan {
+  color: var(--green);
+  margin-bottom: 0;
+}

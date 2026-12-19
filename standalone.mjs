@@ -30,3 +30,7 @@ fs.copyFileSync(
   "build/StudioPlayer-Mastering-Plugins.html",
   "build/StudioPlayer-Presets.html",
 );
+fs.writeFileSync(
+  "build/StudioPlayer-Adaptive.html",
+  html.replace("<body>", "<body data-open-profiles>"),
+);

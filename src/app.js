@@ -1,3 +1,4 @@
+import { profiles, adapt } from "./profiles.js";
 import { blindTest } from "./blind.js";
 import { qualityText, scanQuality } from "./monitor.js";
 import { bankUI, monitor, drawBank, setBankRender } from "./bank.js";
@@ -910,7 +911,77 @@ $("adaptive").onclick = () => {
   analyze(true);
 };
 $("renderPro").onclick = () => analyze(true);
+let picked = profiles[0],
+  runningProfile = false;
+function previewProfile() {
+  $("runProfile").disabled = !sourceProfile || runningProfile;
+  if (!sourceProfile) {
+    $("profilePlan").textContent = "Waiting for source analysis.";
+    return;
+  }
+  const plan = adapt(sourceProfile, picked, $("recordedLevel").checked);
+  $("profilePlan").textContent =
+    picked.name +
+    " · " +
+    plan.target +
+    " LUFS target · " +
+    plan.width +
+    "% width · " +
+    plan.ratio +
+    ":1 compression · −1.2 dBTP ceiling · 8× detection";
+}
+profiles.forEach((profile) => {
+  const b = document.createElement("button");
+  b.innerHTML = "<strong></strong><span></span><small></small>";
+  b.firstChild.textContent = profile.name;
+  b.children[1].textContent = profile.description;
+  b.lastChild.textContent = profile.lufs + " LUFS measured";
+  b.setAttribute("aria-pressed", profile === picked);
+  b.onclick = () => {
+    picked = profile;
+    for (const el of $("profiles").children)
+      el.setAttribute("aria-pressed", el === b);
+    previewProfile();
+  };
+  $("profiles").append(b);
+});
+$("recordedLevel").onchange = previewProfile;
+$("runProfile").onclick = async () => {
+  if (!sourceProfile || runningProfile) return;
+  const name = picked.name;
+  const settings = adapt(sourceProfile, picked, $("recordedLevel").checked);
+  applyMaster({ ...masterDefaults(), ...currentCuts(), ...settings }, name);
+  const before = undo;
+  const id = sourceId;
+  runningProfile = true;
+  for (const b of $("profiles").children) b.disabled = true;
+  $("recordedLevel").disabled = true;
+  $("runProfile").disabled = true;
+  $("runProfile").textContent = "Rendering…";
+  try {
+    await analyze(true);
+    if (id === sourceId && masterProfile && master.target === settings.target) {
+      undo = before;
+      $("profilePlan").textContent =
+        name +
+        " rendered · " +
+        masterProfile.lufs.toFixed(1) +
+        " LUFS · " +
+        $("report").textContent +
+        " · Listen under Source analysis.";
+    } else if (id === sourceId)
+      $("profilePlan").textContent = $("report").textContent;
+  } finally {
+    runningProfile = false;
+    for (const b of $("profiles").children) b.disabled = false;
+    $("recordedLevel").disabled = false;
+    $("runProfile").disabled = !sourceProfile;
+    $("runProfile").textContent = "Apply & render";
+  }
+};
 function recommend() {
+  previewProfile();
+
   $("adaptive").disabled = !sourceProfile;
   if (!sourceProfile) {
     $("recommendation").textContent =
@@ -980,6 +1051,7 @@ function refreshMaster() {
   update();
 }
 function invalidate() {
+  if (masterProfile && !runningProfile) previewProfile();
   $("masterCheck").textContent = "";
   $("processReport").textContent = "";
   renderMeters = null;
@@ -1808,4 +1880,13 @@ if (
   requestAnimationFrame(() => {
     if ($("lab").hidden) switchView("jump");
     $("finishPanel").scrollIntoView({ block: "start" });
+  });
+
+if (
+  document.body.hasAttribute("data-open-profiles") ||
+  location.hash === "#profiles"
+)
+  requestAnimationFrame(() => {
+    if ($("lab").hidden) switchView("jump");
+    $("drop").scrollIntoView({ block: "start" });
   });

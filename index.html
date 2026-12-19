@@ -139,6 +139,23 @@
             device.</span
           >
         </section>
+        <section id="profilePanel">
+          <h2>Adaptive mastering presets</h2>
+          <p>
+            Choose a profile to preview its settings for this mix. Applying it
+            replaces the master chain and keeps your frequency cleanup.
+          </p>
+          <div id="profiles"></div>
+          <div class="masterRow">
+            <label
+              ><input type="checkbox" id="recordedLevel" /> Use measured
+              reference loudness</label
+            ><button class="green" id="runProfile" disabled>
+              Apply &amp; render
+            </button>
+          </div>
+          <p id="profilePlan" role="status"></p>
+        </section>
         <section id="rackPanel" tabindex="-1">
           <h2>
             Mastering plug-ins <span id="rackCount"></span
