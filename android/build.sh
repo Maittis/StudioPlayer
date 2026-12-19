@@ -6,7 +6,7 @@ jar=${ANDROID_JAR:-${ANDROID_HOME:-}/platforms/android-35/android.jar}
 mkdir -p build
 work=$(mktemp -d "$PWD/build/android.XXXXXX")
 mkdir -p "$work/classes" "$work/assets"
-cp -R dist/index.html dist/assets "$work/assets/"
+cp -R dist/NOTICE.txt dist/index.html dist/assets "$work/assets/"
 "$tools/aapt" package -f -M android/AndroidManifest.xml -I "$jar" -A "$work/assets" -F "$work/app.apk"
 if [ -n "${ECJ:-}" ]; then
  java -jar "$ECJ" -8 -proc:none -classpath "$jar" -d "$work/classes" android/Studio.java

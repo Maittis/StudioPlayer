@@ -74,10 +74,34 @@ try {
     }, data.toString("base64"));
     console.log(format, result);
     assert.ok(result[0] > 8 && result[1] === 2 && result[2]);
-    if (format === "wav") await page.setInputFiles("#ref", path);
+    if (format === "wav") {
+      await page.setInputFiles("#ref", path);
+      await page.waitForFunction(() =>
+        document
+          .getElementById("status")
+          .textContent.includes("Matched average level"),
+      );
+    }
   }
   await page.setViewportSize({ width: 375, height: 812 });
   assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+  if (process.env.CHECK_DOWNLOADS) {
+    await page.click("nav a");
+    await page.waitForSelector("a[download]");
+    const links = await page
+      .locator("a[download]")
+      .evaluateAll((items) => items.map((item) => item.href));
+    assert.equal(links.length, 2);
+    for (const link of links) {
+      const response = await page.request.get(link);
+      assert.equal(response.status(), 200);
+      const filename = new URL(link).pathname.split("/").pop();
+      assert.ok(
+        (await response.body()).equals(await fs.readFile("build/" + filename)),
+      );
+      console.log("Verified", filename);
+    }
+  }
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();
