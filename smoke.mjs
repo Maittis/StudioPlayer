@@ -28,6 +28,11 @@ try {
   await page.waitForSelector("#record.active");
   await page.waitForTimeout(750);
   await page.click("#record");
+  await page.waitForTimeout(300);
+  console.log(
+    await page.textContent("#status"),
+    await page.locator(".wave").count(),
+  );
   await page.waitForSelector(".wave:nth-child(2)");
   await page.waitForFunction(
     () => document.querySelectorAll(".wave").length === 5,

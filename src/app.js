@@ -1,3 +1,4 @@
+if (window.StudioAndroid) document.querySelector("nav a")?.remove();
 import {
   defaults,
   strip,
@@ -298,45 +299,100 @@ files("importAudio", async (f) => {
   add(f.name, await decode(f), { start: offset });
   draw();
 });
+import processor from "./recorder.js?raw";
+let loaded = false;
 $("record").onclick = async () => {
   if (recorder) {
-    if (recorder.state === "recording") recorder.stop();
+    $("record").disabled = true;
+    recorder.port.postMessage("finish");
     stop();
     return;
   }
-  await c.resume();
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: {
-      echoCancellation: false,
-      noiseSuppression: false,
-      autoGainControl: false,
-    },
-  });
-  stop();
-  if (offset >= length()) offset = 0;
-  const start = offset,
-    chunks = [];
+  $("record").disabled = true;
+  let stream;
   try {
-    recorder = new MediaRecorder(stream);
-    recorder.ondataavailable = (e) => chunks.push(e.data);
-    recorder.onstop = async () => {
+    await c.resume();
+    if (!loaded) {
+      const url = URL.createObjectURL(
+        new Blob([processor], { type: "text/javascript" }),
+      );
+      try {
+        await c.audioWorklet.addModule(url);
+        loaded = true;
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        channelCount: { ideal: +$("inputs").value },
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+      },
+    });
+    stop();
+    if (offset >= length()) offset = 0;
+    const start = offset,
+      chunks = [],
+      input = c.createMediaStreamSource(stream);
+    recorder = new AudioWorkletNode(c, "capture", {
+      channelCount: Math.min(
+        +$("inputs").value,
+        stream.getAudioTracks()[0].getSettings().channelCount || 1,
+      ),
+      channelCountMode: "explicit",
+      channelInterpretation: +$("inputs").value === 1 ? "speakers" : "discrete",
+    });
+    recorder.port.onmessage = ({ data }) => {
+      if (data) {
+        if (!chunks.length)
+          msg(
+            "Recording " +
+              data.length +
+              " input channel(s) · " +
+              c.sampleRate +
+              " Hz",
+          );
+        chunks.push(data);
+        return;
+      }
       stream.getTracks().forEach((t) => t.stop());
+      input.disconnect();
+      recorder.disconnect();
       recorder = null;
       $("record").classList.remove("active");
       $("record").textContent = "● Record";
-      const buffer = await decode(new Blob(chunks));
-      add("Take " + (tracks.length + 1), buffer, { start });
+      $("record").disabled = false;
+      $("play").disabled = $("home").disabled = false;
+      if (!chunks.length) return msg("No input frames captured");
+      const size = chunks.reduce((sum, block) => sum + block[0].length, 0);
+      for (let i = 0; i < chunks[0].length; i++) {
+        const buffer = c.createBuffer(1, size, c.sampleRate);
+        let pos = 0;
+        for (const block of chunks) {
+          buffer.copyToChannel(block[i], 0, pos);
+          pos += block[i].length;
+        }
+        add("Take " + (tracks.length + 1) + " · In " + (i + 1), buffer, {
+          start,
+        });
+      }
       seek(start);
       draw();
+      msg("Captured " + chunks[0].length + " PCM track(s)");
     };
-    recorder.start();
+    input.connect(recorder).connect(c.destination);
     play();
     $("record").classList.add("active");
     $("record").textContent = "■ Finish";
+    $("play").disabled = $("home").disabled = true;
   } catch (e) {
-    stream.getTracks().forEach((t) => t.stop());
+    stream?.getTracks().forEach((t) => t.stop());
     recorder = null;
     throw e;
+  } finally {
+    $("record").disabled = false;
   }
 };
 const voices = new Map();
@@ -365,7 +421,13 @@ for (let i = 0; i < 13; i++) {
   b.onlostpointercapture = () => note(60 + i, 0);
   $("piano").append(b);
 }
+window.receiveMidi = note;
 $("midi").onclick = async () => {
+  await c.resume();
+  if (window.StudioAndroid) {
+    StudioAndroid.connectMidi();
+    return;
+  }
   if (!navigator.requestMIDIAccess)
     return msg("Web MIDI unavailable here · use the on-screen keys");
   const access = await navigator.requestMIDIAccess();

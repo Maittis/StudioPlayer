@@ -316,3 +316,10 @@ dialog::backdrop {
     font-size: 15px;
   }
 }
+select {
+  background: #292d37;
+  color: white;
+  border: none;
+  padding: 6px;
+  border-radius: 6px;
+}

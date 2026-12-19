@@ -1,0 +1,23 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")/.."
+tools=${BUILD_TOOLS:-${ANDROID_HOME:-}/build-tools/35.0.0}
+jar=${ANDROID_JAR:-${ANDROID_HOME:-}/platforms/android-35/android.jar}
+mkdir -p build
+work=$(mktemp -d "$PWD/build/android.XXXXXX")
+mkdir -p "$work/classes" "$work/assets"
+cp -R dist/index.html dist/assets "$work/assets/"
+"$tools/aapt" package -f -M android/AndroidManifest.xml -I "$jar" -A "$work/assets" -F "$work/app.apk"
+if [ -n "${ECJ:-}" ]; then
+ java -jar "$ECJ" -8 -proc:none -classpath "$jar" -d "$work/classes" android/Studio.java
+else
+ javac --release 8 -classpath "$jar" -d "$work/classes" android/Studio.java
+fi
+"$tools/d8" --lib "$jar" --min-api 29 --output "$work" "$work"/classes/pro/studioplayer/app/*.class
+(cd "$work" && zip -q app.apk classes.dex)
+"$tools/zipalign" -f 4 "$work/app.apk" "$work/aligned.apk"
+if [ ! -e build/debug.jks ]; then
+ keytool -genkeypair -keystore build/debug.jks -storepass android -alias debug -keypass android -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Studio Player Development"
+fi
+"$tools/apksigner" sign --ks build/debug.jks --ks-pass pass:android --out build/StudioPlayer.apk "$work/aligned.apk"
+"$tools/apksigner" verify --verbose build/StudioPlayer.apk
