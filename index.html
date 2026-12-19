@@ -156,6 +156,43 @@
           </button>
           <span id="fixStatus" role="status"></span>
         </section>
+        <section id="analysisPanel">
+          <h2>Parametric EQ &amp; stereo field</h2>
+          <p>
+            Drag numbered bands to set frequency and gain. Higher Q narrows the
+            band. The five bells work alongside the reference EQ.
+          </p>
+          <div id="plots">
+            <div>
+              <canvas id="curve" aria-label="EQ and spectrum"></canvas>
+              <div class="traceKey">
+                EQ ±12 dB <span>Original</span> <span>Master</span> · Spectra
+                normalized to peak, 60 dB range
+              </div>
+            </div>
+            <div>
+              <canvas
+                id="phasePlot"
+                aria-label="Mid and side vectorscope"
+              ></canvas
+              ><output id="stereoRead"></output>
+            </div>
+          </div>
+          <div class="masterRow">
+            <select id="bandChoice" aria-label="EQ band"></select>
+            <label
+              >Hz <input type="number" id="freq" min="20" max="20000"
+            /></label>
+            <label
+              >Gain dB
+              <input type="number" id="gain" min="-12" max="12" step=".1"
+            /></label>
+            <label
+              >Q <input type="number" id="quality" min=".2" max="16" step=".1"
+            /></label>
+            <button id="flatBells">Reset five bands</button>
+          </div>
+        </section>
         <section id="profilePanel">
           <h2>Adaptive mastering presets</h2>
           <p>

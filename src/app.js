@@ -1,3 +1,5 @@
+import { points } from "./reference.js";
+import { studioView } from "./visual.js";
 import { diagnose, coachUI } from "./coach.js";
 import { profiles, adapt } from "./profiles.js";
 import { blindTest } from "./blind.js";
@@ -47,6 +49,19 @@ analyser.maxDecibels = 0;
 analyser.minDecibels = -90;
 postBus.connect(analyser);
 analyser.connect(c.destination);
+const visual = studioView(
+  c,
+  analyser,
+  master,
+  () => {
+    invalidate();
+    update();
+  },
+  () => {
+    undo = { ...master };
+    $("undoMaster").disabled = false;
+  },
+);
 const colors = ["#62ebbd", "#bb9cff", "#f9ba72", "#75baff", "#ef8fab"];
 let tracks = [],
   selected,
@@ -368,6 +383,7 @@ function frame() {
   });
   analyser.getFloatTimeDomainData(samples);
   analyser.getByteFrequencyData(bins);
+  visual.draw(playing ? bins : null, c.sampleRate);
   drawBank(master, playing, $("result"), bins, c.sampleRate);
   let peak = 0;
   for (const s of samples) peak = Math.max(peak, Math.abs(s));
@@ -1015,6 +1031,7 @@ function recommend() {
 }
 
 function refreshMaster() {
+  visual.sync();
   finishingUI();
   for (const key of finalKeys) {
     const input = $(key);
@@ -1240,6 +1257,7 @@ const previewAudio = (id, buffer) => {
       blind.set(buffer);
       if (!buffer) setBankRender(null);
     }
+    if (id === "original" || id === "result") visual.set(id, buffer);
     audition.set(id, buffer);
   },
   listenOff = () => {
@@ -1915,3 +1933,15 @@ if (
     if ($("lab").hidden) switchView("jump");
     $("drop").scrollIntoView({ block: "start" });
   });
+$("flatBells").onclick = () =>
+  applyMaster(
+    Object.assign(
+      {},
+      ...points.map((hz, i) => ({
+        ["freq" + i]: hz,
+        ["gain" + i]: 0,
+        ["quality" + i]: 1,
+      })),
+    ),
+    "Parametric EQ reset",
+  );

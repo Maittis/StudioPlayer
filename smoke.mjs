@@ -128,6 +128,20 @@ try {
   );
   assert.equal(await page.locator("#profiles button").count(), 6);
   await page.waitForSelector("#runProfile:enabled");
+  await page.waitForSelector("#fixMix:enabled");
+  assert.match(await page.textContent("#coachName"), /Recommended/);
+  const graph = page.locator("#curve");
+  await graph.scrollIntoViewIfNeeded();
+  const rect = await graph.boundingBox();
+  const x0 = rect.x + 24 + (Math.log(4) / Math.log(1000)) * (rect.width - 48);
+  await page.mouse.move(x0, rect.y + rect.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x0 + 22, rect.y + rect.height / 2 - 22);
+  await page.mouse.up();
+  assert.ok(+(await page.inputValue("#gain")) > 1);
+  assert.ok(+(await page.inputValue("#freq")) > 80);
+  await page.click("#flatBells");
+  assert.equal(+(await page.inputValue("#gain")), 0);
   await page
     .locator("#profiles button")
     .filter({ hasText: "Roots Bass" })
