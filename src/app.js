@@ -1,3 +1,4 @@
+import { createAudition } from "./audition.js";
 import { stages, suggest } from "./finishing.js";
 import {
   banks,
@@ -1025,23 +1026,9 @@ $("noMeasures").onclick = () => {
   selectedRows.clear();
   table();
 };
-function previewAudio(id, buffer) {
-  const player = $(id);
-  player.pause();
-  if (player.src) URL.revokeObjectURL(player.src);
-  player.removeAttribute("src");
-  player.hidden = !buffer;
-  if (buffer) player.src = URL.createObjectURL(encode(buffer, "wav"));
-}
-function listenOff() {
-  $("original").pause();
-  $("result").pause();
-}
-for (const id of ["original", "result"])
-  $(id).onplay = () => {
-    stop();
-    $(id === "original" ? "result" : "original").pause();
-  };
+const audition = createAudition(stop);
+const previewAudio = audition.set,
+  listenOff = audition.stop;
 $("halt").onclick = () => {
   listenOff();
   stop();
@@ -1122,6 +1109,7 @@ function restoreProject() {
   Object.assign(master, projectBackup.master);
   $("prompt").value = projectBackup.prompt;
   reference = projectBackup.reference;
+  previewAudio("refAudio", null);
   alternateRack = projectBackup.alternateRack;
   projectBackup = null;
   undo = null;
@@ -1425,6 +1413,7 @@ files("ref", async (f) => {
   const buffer = await decode(f);
   if (id !== requestId) return;
   reference = { name: f.name, ...fingerprint(buffer) };
+  previewAudio("refAudio", buffer);
   describeReference();
   table();
   msg("Reference analyzed · choose measurements and apply selected");
@@ -1492,6 +1481,7 @@ function resetSessionMaster(settings = {}) {
   requestId++;
   $("rematch").disabled = false;
   reference = null;
+  previewAudio("refAudio", null);
   $("referenceTools").hidden = true;
   $("blend").value = 100;
   $("blend").oninput();
@@ -1591,6 +1581,7 @@ files("open", async (f) => {
     : null;
   syncRack();
   reference = session.reference;
+  previewAudio("refAudio", null);
   $("blend").value = session.blend ?? 100;
   $("blend").oninput();
   describeReference();
@@ -1663,3 +1654,11 @@ if (
   document.body.hasAttribute("data-open-rack")
 )
   requestAnimationFrame(openRack);
+if (
+  location.hash === "#finishing" ||
+  document.body.hasAttribute("data-open-finishing")
+)
+  requestAnimationFrame(() => {
+    if ($("lab").hidden) switchView("jump");
+    $("finishPanel").scrollIntoView({ block: "start" });
+  });

@@ -14,7 +14,7 @@ const browser = await chromium.launch({
 });
 try {
   const page = await browser.newPage();
-  page.setDefaultTimeout(10000);
+  page.setDefaultTimeout(30000);
   const errors = [];
   page.on("pageerror", (e) => {
     errors.push(e.message);
@@ -126,6 +126,51 @@ try {
   await page.waitForFunction(() =>
     document.getElementById("sourceName").textContent.includes("Project mix"),
   );
+  await page.click("#adaptive");
+  await page.waitForSelector("#result[src]");
+  await page.waitForFunction(() =>
+    document
+      .querySelector("#processReport")
+      .textContent.includes("True peak reduction"),
+  );
+  assert.ok(await page.isChecked("#tpEnabled"));
+  await page.click("#stage-resonance summary");
+  await page.click("#toggle-resonance");
+  await page.click("#stage-msEq summary");
+  await page.click("#toggle-msEq");
+  await page.click("#renderPro");
+  await page.waitForFunction(() =>
+    document.querySelector("#processReport").textContent.includes("Resonances"),
+  );
+  await page.click("#encodePreview");
+  await page.waitForSelector("#codec[src]");
+  await page.click("#hear-codec");
+  await page.waitForFunction(
+    () => document.querySelector("#codec").currentTime > 0.5,
+  );
+  await page.click("#hear-result");
+  await page.waitForFunction(
+    () => document.querySelector("#result").currentTime > 0.5,
+  );
+  assert.ok(await page.locator("#codec").evaluate((a) => a.paused));
+  assert.match(await page.textContent("#codecReport"), /dBTP/);
+  await page.click("#halt");
+  for (const bits of [24, 32]) {
+    await page.click("#finishMaster");
+    await page.selectOption("#rate", "96000");
+    await page.selectOption("#bits", String(bits));
+    if (bits === 24) await page.check("#dither");
+    else assert.ok(await page.isDisabled("#dither"));
+    const data = await fs.readFile(await file("wav"));
+    assert.equal(data.readUInt32LE(24), 96000);
+    assert.equal(data.readUInt16LE(34), bits);
+    assert.equal(data.readUInt16LE(20), bits === 32 ? 3 : 1);
+  }
+  await page.click("#finishMaster");
+  await page.selectOption("#rate", "44100");
+  await page.selectOption("#bits", "16");
+  await page.uncheck("#dither");
+  await page.click("#cancel");
   await page.click("#resetMaster");
   await page.click("#mixer");
   assert.equal(await page.locator("#strips section").count(), 4);
@@ -198,6 +243,11 @@ try {
       await page.click("#jump");
       await page.setInputFiles("#ref", path);
       await page.waitForSelector("#noMeasures:enabled");
+      await page.click("#hear-refAudio");
+      await page.waitForFunction(
+        () => document.getElementById("refAudio").currentTime > 0,
+      );
+      await page.click("#halt");
       await page.click("#noMeasures");
       await page.getByLabel("Copy Loudness · LUFS").check();
       await page.click("#rematch");

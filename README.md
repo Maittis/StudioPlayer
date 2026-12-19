@@ -51,3 +51,11 @@ The rack starts off. Adjusting a slider activates that processor. Use Bypass rac
 Open **Mastering plug-ins** and choose a **Rack preset** above the four cards. Transparent is a gentle starting point. Try Pop vocals, Smooth R&B or Gospel & choir for vocals, Afrobeats or House & EDM for percussion, Hip-hop & 808 for bass, Rock & live for drums, Acoustic for sparse arrangements, and Spoken word for speech. Each card also has six independent presets. Loading one changes that card only and enables processing. Presets leave your reference EQ, manual cleanup and loudness target in place.
 
 Use **Capture rack** to remember the current settings, choose another preset, and press **Swap** to alternate between them. The first preset choice automatically captures the previous rack if there is no comparison yet. Both settings are saved in .studio projects. Playback comparisons are not loudness matched. Listen at a consistent perceived level and check the loudest section before exporting. If the rack sounds too compressed, raise the compressor threshold or lower limiter input gain. Use **Master full song** to remeasure the mix after changing presets.
+
+### Final processing and delivery
+
+Open **Master → Final processing** below the plug-in rack or visit `/#finishing`. Apply source suggestions uses measured audio to choose starting settings. Expand each processor to enable or refine multiband compression, dynamic EQ, resonance suppression and mid/side EQ. Render master to hear these stages and the 4× lookahead limiter. The live transport monitors the earlier rack only.
+
+Compare the original, reference, master and decoded MP3 at matched levels. Matching attenuates playback to the quietest integrated level and leaves exports unchanged. Switching keeps elapsed time where possible. Different arrangements and codec delays can affect alignment. Check momentary (400 ms), short-term (3 s), integrated loudness and loudness range. True peak and loudness are estimates. Verify the delivered file independently for specification-critical releases.
+
+Choose 16-bit or 24-bit PCM with optional TPDF dither, or 32-bit float WAV, up to 96 kHz. Increasing the rate cannot restore missing source detail. Check the MP3 preview for new peaks after encoding before distributing a lossy version.

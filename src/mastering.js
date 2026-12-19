@@ -33,7 +33,7 @@ function weighting(rate) {
   return (x) => cut(shelf(x));
 }
 
-export function measure(buffer) {
+export function measure(buffer, history) {
   const hop = Math.round(buffer.sampleRate * 0.1);
   const energy = new Float64Array(Math.max(4, Math.ceil(buffer.length / hop)));
   let peak = 0,
@@ -73,6 +73,30 @@ export function measure(buffer) {
         count++;
       }
     return loud(count ? total / count : 0);
+  }
+  if (history) {
+    // Trailing 400 ms / 3 s windows, evaluated every 100 ms.
+    history.momentary = [];
+    history.shortTerm = [];
+    let m = 0,
+      t = 0;
+    for (let i = 0; i < Math.ceil(buffer.length / hop); i++) {
+      m += energy[i] - (energy[i - 4] || 0);
+      t += energy[i] - (energy[i - 30] || 0);
+      history.momentary.push(i < 3 ? null : loud(Math.max(0, m / (4 * hop))));
+      history.shortTerm.push(i < 29 ? null : loud(Math.max(0, t / (30 * hop))));
+    }
+    const absolute = history.shortTerm.filter(
+      (v, i) => i % 10 === 9 && v !== null && v > -70,
+    );
+    const mean =
+      absolute.reduce((a, b) => a + 10 ** (b / 10), 0) / absolute.length;
+    const relative = absolute
+      .filter((v) => v > 10 * Math.log10(mean) - 20)
+      .sort((a, b) => a - b);
+    const percentile = (p) => relative[Math.round((relative.length - 1) * p)];
+    history.range =
+      relative.length > 1 ? percentile(0.95) - percentile(0.1) : null;
   }
   return {
     lufs: gated(Math.max(-70, gated(-70) - 10)),

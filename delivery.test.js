@@ -114,3 +114,27 @@ test("multiband gain and resonance detection are frequency selective", () => {
     suggest(fingerprint(sine(7700))),
   );
 });
+import { monitoringGains } from "./src/audition.js";
+import { measure } from "./src/mastering.js";
+test("comparison attenuates the louder source and keeps headroom", () => {
+  const gains = monitoringGains([
+    { lufs: -10, tp: 1 },
+    { lufs: -16, tp: -2 },
+  ]);
+  assert.equal(gains[1], 1);
+  assert.ok(Math.abs(20 * Math.log10(gains[0]) + 6) < 1e-6);
+});
+test("rolling loudness and gated range follow a 10 dB level change", () => {
+  const audio = signal(
+    (i) =>
+      Math.sin((2 * Math.PI * i) / 48) * (i < 48000 * 6 ? 0.1 : 0.31622777),
+    48000,
+    12,
+  );
+  const history = {};
+  measure(audio, history);
+  assert.equal(history.shortTerm[28], null);
+  assert.ok(Math.abs(history.range - 10) < 0.2);
+  assert.ok(Math.abs(history.momentary[40] + 20) < 0.1);
+  assert.ok(Math.abs(history.shortTerm[110] + 10) < 0.1);
+});

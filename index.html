@@ -214,6 +214,38 @@
             <h3>Mastered track</h3>
             <p id="renderInfo">Render a master to compare and download.</p>
             <audio hidden id="result" controls></audio>
+            <div id="monitorBox">
+              <h3>Listening comparison</h3>
+              <div class="masterRow">
+                <label
+                  ><input type="checkbox" id="matchLevel" checked /> Match
+                  listening levels</label
+                ><button id="encodePreview" disabled>
+                  Preview MP3 · 192 kbps
+                </button>
+              </div>
+              <div id="auditionTabs" class="masterRow"></div>
+              <audio
+                hidden
+                id="refAudio"
+                aria-label="Reference player"
+                controls
+              ></audio>
+              <audio hidden id="codec" aria-label="MP3 player" controls></audio>
+              <p id="codecReport"></p>
+              <p id="meterTitle"></p>
+              <div class="loudGrid">
+                <div>Integrated LUFS<strong id="intMeter">—</strong></div>
+                <div>400 ms LUFS<strong id="momMeter">—</strong></div>
+                <div>3 sec LUFS<strong id="shortMeter">—</strong></div>
+                <div>Range LU<strong id="rangeMeter">—</strong></div>
+                <div>Peak dBTP<strong id="tpMeter">—</strong></div>
+              </div>
+              <p>
+                Measurements precede monitor gain. Switch players to compare at
+                the same elapsed time. Short clips may lack range data.
+              </p>
+            </div>
             <div class="masterRow">
               <button id="compare" aria-pressed="false">Bypass</button
               ><button id="finishMaster" class="green">Export master ↗</button>

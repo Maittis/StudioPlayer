@@ -22,3 +22,11 @@ fs.writeFileSync(
   "build/StudioPlayer-Mastering-Plugins.html",
   html.replace("<body>", "<body data-open-rack>"),
 );
+fs.writeFileSync(
+  "build/StudioPlayer-Pro-Mastering.html",
+  html.replace("<body>", "<body data-open-finishing>"),
+);
+fs.copyFileSync(
+  "build/StudioPlayer-Mastering-Plugins.html",
+  "build/StudioPlayer-Presets.html",
+);

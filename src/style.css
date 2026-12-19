@@ -843,3 +843,31 @@ dialog {
 #lab #processReport {
   color: var(--green);
 }
+#monitorBox {
+  background: #11141a;
+  border-radius: 12px;
+  padding: 16px;
+  margin: 18px 0;
+}
+#monitorBox h3 {
+  margin-top: 0;
+}
+#lab #monitorBox p {
+  font-size: 13px;
+}
+.loudGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+  gap: 8px;
+  color: #afb5c9;
+  font-size: 11px;
+}
+.loudGrid strong {
+  display: block;
+  color: var(--green);
+  font: 20px monospace;
+  margin: 6px 0;
+}
+#finishPanel {
+  scroll-margin-top: 110px;
+}
