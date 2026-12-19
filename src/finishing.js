@@ -1,3 +1,4 @@
+import { names, splits, six, edges } from "./six.js";
 import { spectrum } from "./reference.js";
 const db = (x) => 10 ** (x / 20);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -5,18 +6,34 @@ export const stages = [
   [
     "multi",
     "Multiband compression",
-    "Stereo-linked bands split at 140 Hz and 3 kHz.",
+    "Solo and mute affect live monitoring only. Bypass also applies to exports.",
     [
-      ...["Bass", "Mid", "High"].flatMap((band, i) => [
+      ...names.flatMap((band, i) => [
         [
           "threshold" + i,
           band + " threshold dB",
           -48,
           0,
           1,
-          [-16, -18, -24][i],
+          [-20, -16, -18, -20, -24, -26][i],
         ],
         ["ratio" + i, band + " ratio", 1, 6, 0.1, 1.5],
+        [
+          "attackBand" + i,
+          band + " attack ms",
+          1,
+          150,
+          1,
+          [35, 18, 12, 9, 5, 3][i],
+        ],
+        [
+          "releaseBand" + i,
+          band + " release ms",
+          10,
+          800,
+          5,
+          [250, 180, 140, 110, 90, 75][i],
+        ],
         ["trim" + i, band + " trim dB", -6, 6, 0.5, 0],
       ]),
     ],
@@ -65,6 +82,8 @@ export function finishingDefaults() {
     settings[key] = false;
     for (const [id, , , , , value] of controls) settings[id] = value;
   }
+  splits.forEach((hz, i) => (settings["split" + i] = hz));
+  names.forEach((_, i) => (settings["bypassBand" + i] = false));
   return settings;
 }
 // Constant-peak bandpass. Adding a scaled band to dry leaves other frequencies intact.
@@ -113,42 +132,28 @@ function reduceBand(buffer, hz, q, threshold, depth) {
   }
 }
 function multiband(buffer, s) {
-  const rate = buffer.sampleRate,
+  const dsp = six(buffer.sampleRate),
     l = buffer.getChannelData(0),
     r = buffer.getChannelData(1);
-  const gains = [0, 1, 2].map((i) =>
-    compressor(
-      rate,
-      s["threshold" + i],
-      s["ratio" + i],
-      30,
-      [18, 9, 3][i],
-      [180, 110, 75][i],
-    ),
+  const config = { ...s };
+  edges(s).forEach((v, i) => (config["split" + i] = v));
+  names.forEach(
+    (_, i) => (config["soloBand" + i] = config["muteBand" + i] = false),
   );
-  const minimum = [1, 1, 1];
-  const trims = [0, 1, 2].map((i) => db(s["trim" + i]));
-  const low = 1 - Math.exp((-2 * Math.PI * 140) / rate),
-    high = 1 - Math.exp((-2 * Math.PI * 3000) / rate);
-  let a = 0,
-    b = 0,
-    c = 0,
-    d = 0;
-  for (let i = 0; i < l.length; i++) {
-    a += low * (l[i] - a);
-    b += low * (r[i] - b);
-    c += high * (l[i] - c);
-    d += high * (r[i] - d);
-    const g0 = trims[0] * gains[0](a, b),
-      g1 = trims[1] * gains[1](c - a, d - b),
-      g2 = trims[2] * gains[2](l[i] - c, r[i] - d);
-    minimum[0] = Math.min(minimum[0], g0 / trims[0]);
-    minimum[1] = Math.min(minimum[1], g1 / trims[1]);
-    minimum[2] = Math.min(minimum[2], g2 / trims[2]);
-    l[i] = a * g0 + (c - a) * g1 + (l[i] - c) * g2;
-    r[i] = b * g0 + (d - b) * g1 + (r[i] - d) * g2;
+  dsp.configure(config);
+  const step = Math.round(buffer.sampleRate / 24);
+  buffer.bandRate = buffer.sampleRate / step;
+  buffer.bandHistory = [];
+  buffer.bandReduction = Array(6).fill(0);
+  for (let i = 0; i < l.length; i += step) {
+    dsp.process(l, r, l, r, i, Math.min(i + step, l.length));
+    const gains = dsp.read();
+    buffer.bandHistory.push(gains);
+    gains.forEach(
+      (g, j) =>
+        (buffer.bandReduction[j] = Math.max(buffer.bandReduction[j], g)),
+    );
   }
-  buffer.bandReduction = minimum.map((g) => Math.max(0, -20 * Math.log10(g)));
 }
 function midSide(buffer, s) {
   const l = buffer.getChannelData(0),
@@ -227,9 +232,16 @@ export function suggest(profile) {
     dynThreshold: clamp(Math.round(profile.rms - 9), -50, -12),
     centerBass: profile.correlation < 0.2 ? 65 : 0,
   };
-  for (const [i, level] of [bass, body, Math.max(presence, air)].entries()) {
+  for (const [i, level] of [
+    sub,
+    bass,
+    Math.max(mud, body),
+    presence,
+    presence,
+    air,
+  ].entries()) {
     s["threshold" + i] = clamp(Math.round(profile.rms + level + 5), -44, -8);
-    s["ratio" + i] = i === 0 && bass > -3 ? 1.8 : crest > 11 ? 1.4 : 1.2;
+    s["ratio" + i] = i <= 1 && bass > -3 ? 1.8 : crest > 11 ? 1.4 : 1.2;
   }
   return s;
 }

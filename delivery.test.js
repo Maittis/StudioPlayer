@@ -97,13 +97,16 @@ test("multiband gain and resonance detection are frequency selective", () => {
     ratio0: 1,
     ratio1: 1,
     ratio2: 1,
+    ratio3: 1,
+    ratio4: 1,
+    ratio5: 1,
     trim0: -6,
   };
   for (const hz of [30, 8000]) {
     const b = sine(hz),
       before = power(b);
     finish(b, s);
-    assert.ok(Math.abs(power(b) / before - (hz === 30 ? 0.53 : 1)) < 0.02);
+    assert.ok(Math.abs(power(b) / before - (hz === 30 ? 0.632 : 1)) < 0.02);
   }
   const b = sine(2500),
     before = power(b);
@@ -146,6 +149,9 @@ test("hardware meters measure peak reduction before output trim", () => {
     threshold0: -36,
     ratio1: 1,
     ratio2: 1,
+    ratio3: 1,
+    ratio4: 1,
+    ratio5: 1,
   };
   const readings = [-6, 6].map((trim0) => {
     const b = sine(50);
@@ -154,5 +160,61 @@ test("hardware meters measure peak reduction before output trim", () => {
   });
   assert.ok(readings[0][0] > 10);
   assert.ok(Math.abs(readings[0][0] - readings[1][0]) < 1e-6);
-  assert.deepEqual(readings[0].slice(1), [0, 0]);
+  assert.deepEqual(readings[0].slice(1), [0, 0, 0, 0, 0]);
+});
+import { six, edges, splits } from "./src/six.js";
+test("six isolated outputs sum to dry, crossovers move and monitoring stays out of renders", () => {
+  const s = { ...finishingDefaults(), multi: true };
+  for (let i = 0; i < 6; i++) s["ratio" + i] = 1;
+  function process(settings, hz) {
+    const dsp = six(48000),
+      b = sine(hz),
+      a = b.getChannelData(0),
+      r = b.getChannelData(1);
+    dsp.configure({ ...s, ...settings });
+    dsp.process(a, r, a, r);
+    return b;
+  }
+  const dry = sine(800).getChannelData(0),
+    sum = new Float64Array(dry.length);
+  for (let i = 0; i < 6; i++) {
+    const part = process({ ["soloBand" + i]: true }, 800).getChannelData(0);
+    part.forEach((v, k) => (sum[k] += v));
+  }
+  assert.ok(sum.every((v, k) => Math.abs(v - dry[k]) < 1e-6));
+  assert.ok(
+    power(process({ soloBand0: true, split0: 200 }, 100)) >
+      1.6 * power(process({ soloBand0: true }, 100)),
+  );
+  assert.equal(power(process({ soloBand1: true, muteBand1: true }, 100)), 0);
+  assert.deepEqual(edges({ split1: 20 }), splits);
+  const b = sine(800);
+  finish(b, {
+    ...s,
+    soloBand0: true,
+    muteBand2: true,
+    trim2: -6,
+    bypassBand2: true,
+  });
+  assert.ok(b.getChannelData(0).every((x, k) => Math.abs(x - dry[k]) < 1e-6));
+});
+test("live blocks and rendered dynamics agree, with timestamped gain reduction", () => {
+  const settings = {
+    ...finishingDefaults(),
+    multi: true,
+    threshold1: -36,
+    ratio1: 4,
+  };
+  const live = sine(100),
+    offline = sine(100),
+    dsp = six(48000);
+  dsp.configure(settings);
+  const a = live.getChannelData(0),
+    r = live.getChannelData(1);
+  for (let k = 0; k < a.length; k += 128)
+    dsp.process(a, r, a, r, k, Math.min(a.length, k + 128));
+  finish(offline, settings);
+  assert.deepEqual(a, offline.getChannelData(0));
+  assert.equal(offline.bandHistory.length, 24);
+  assert.ok(offline.bandHistory[0][1] < offline.bandReduction[1]);
 });

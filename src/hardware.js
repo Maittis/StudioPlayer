@@ -49,16 +49,11 @@ export function dial(input, caption, unit = "") {
 export function bandPanel(index) {
   const panel = document.createElement("div");
   panel.className = "bandUnit";
-  const labels = [
-    "Low • below 140 Hz",
-    "Mid • 140 Hz – 3 kHz",
-    "High • above 3 kHz",
-  ];
   const ticks = Array.from({ length: 41 }, (_, n) => {
     const a = 36 - n * 1.8;
     return `<g transform="rotate(${a} 110 145)" fill="${n > 30 ? "#b3361e" : "#322819"}"><path stroke="currentColor" d="M110 24v${n % 5 ? 4 : 9}"/>${n % 10 ? "" : `<text x="110" y="20">${n / 2}</text>`}</g>`;
   }).join("");
-  panel.innerHTML = `<h4>${labels[index]}</h4>
+  panel.innerHTML = `<h4>${index}</h4>
   <svg aria-hidden="true" viewBox="0 0 220 95" text-anchor="middle" font-family="monospace" font-size="10" font-weight="bold">
   ${ticks}<path d="M39 47 Q110 0 181 47" fill="none" stroke="#483522"/>
   <text x="110" y="56" fill="#452d18" font-size="12">GR • dB</text>
@@ -67,7 +62,7 @@ export function bandPanel(index) {
   <output></output><div class="dialRow"></div>`;
   return panel;
 }
-export function showReduction(values) {
+export function showReduction(values, live = false) {
   document.querySelectorAll(".bandUnit").forEach((panel, i) => {
     const val = values?.[i];
     panel
@@ -77,6 +72,8 @@ export function showReduction(values) {
         "rotate(" + (36 - 3.6 * Math.min(20, val ?? 0)) + " 110 145)",
       );
     panel.querySelector("output").textContent =
-      val == null ? "Peak GR · —" : "Peak GR · " + val.toFixed(2) + " dB";
+      val == null
+        ? "Peak GR · —"
+        : (live ? "GR · " : "Peak GR · ") + val.toFixed(2) + " dB";
   });
 }

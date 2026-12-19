@@ -1,3 +1,4 @@
+import { six } from "./six.js";
 // The same stereo DSP runs in the playback worklet and on offline PCM.
 export const plugins = [
   {
@@ -179,8 +180,25 @@ export function processMaster(buffer, master) {
   dsp.process(l, r, l, r);
   return dsp.read();
 }
+function chain(rate, makeRack, makeBands) {
+  const rack = makeRack(rate),
+    bank = makeBands(rate);
+  return {
+    configure(s) {
+      bank.configure(s);
+      rack.configure(s);
+    },
+    process(l, r, L, R) {
+      bank.process(l, r, L, R);
+      rack.process(L, R, L, R);
+    },
+    read() {
+      return rack.read().concat(bank.read());
+    },
+  };
+}
 export async function liveRack(context, input, output, master, onMeter) {
-  const code = `const createDSP=${createProcessor.toString()};
+  const code = `const createDSP=rate=>(${chain.toString()})(rate,${createProcessor.toString()},${six.toString()});
  class StudioRack extends AudioWorkletProcessor{
  constructor(options){
  super();this.dsp=createDSP(sampleRate);this.dsp.configure(options.processorOptions);this.frames=0
@@ -205,19 +223,19 @@ export async function liveRack(context, input, output, master, onMeter) {
     channelCount: 2,
     channelCountMode: "explicit",
     outputChannelCount: [2],
-    processorOptions: rackSettings(master),
+    processorOptions: master,
   });
   node.port.onmessage = (e) => onMeter(e.data);
   input.disconnect(output);
   input.connect(node).connect(output);
-  return (settings) => node.port.postMessage(rackSettings(settings));
+  return (settings) => node.port.postMessage(settings);
 }
 
 // Legacy WebViews may only expose ScriptProcessorNode.
 export function legacyRack(context, input, output, master, onMeter) {
   const node = context.createScriptProcessor(1024, 2, 2),
-    dsp = createProcessor(context.sampleRate);
-  dsp.configure(rackSettings(master));
+    dsp = chain(context.sampleRate, createProcessor, six);
+  dsp.configure(master);
   let ticks = 0;
   node.onaudioprocess = ({ inputBuffer: a, outputBuffer: b }) => {
     dsp.process(
@@ -233,5 +251,5 @@ export function legacyRack(context, input, output, master, onMeter) {
   };
   input.disconnect(output);
   input.connect(node).connect(output);
-  return (settings) => dsp.configure(rackSettings(settings));
+  return (settings) => dsp.configure(settings);
 }

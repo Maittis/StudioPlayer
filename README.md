@@ -59,3 +59,9 @@ Open **Master → Final processing** below the plug-in rack or visit `/#finishin
 Compare the original, reference, master and decoded MP3 at matched levels. Matching attenuates playback to the quietest integrated level and leaves exports unchanged. Switching keeps elapsed time where possible. Different arrangements and codec delays can affect alignment. Check momentary (400 ms), short-term (3 s), integrated loudness and loudness range. True peak and loudness are estimates. Verify the delivered file independently for specification-critical releases.
 
 Choose 16-bit or 24-bit PCM with optional TPDF dither, or 32-bit float WAV, up to 96 kHz. Increasing the rate cannot restore missing source detail. Check the MP3 preview for new peaks after encoding before distributing a lossy version.
+
+### Six-band compressor
+
+Open **Master → Final processing → Multiband compression** and choose **Enable**, then **Play live**. X1–X5 set the five ordered crossover frequencies in Hz. Defaults are 60, 250, 1000, 4000 and 9000. Adjacent bands overlap through gentle complementary filters. Drag threshold, ratio, attack, release and trim independently. Solo multiple bands to hear them together. Mute takes precedence over solo. Clear solo / mute restores full monitoring. These two switches are temporary and excluded from export. Bypass removes compression and trim for that band in playback and export.
+
+The spectrum follows live output and rendered master playback. Needles show gain reduction before trim, with numeric readouts beyond the 20 dB dial. Render master to include all finishing stages. The rendered preview follows the stored gain history when seeking. Stopped meters show the last render's peak reduction. Older three-band project settings map each band to a pair of new bands, so check your sound before exporting.

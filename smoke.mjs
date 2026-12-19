@@ -135,9 +135,22 @@ try {
   );
   assert.ok(await page.isChecked("#tpEnabled"));
   const meters = page.locator(".bandUnit output");
-  assert.equal(await meters.count(), 3);
+  assert.equal(await meters.count(), 6);
   for (const value of await meters.allTextContents())
     assert.match(value, /\d+\.\d+ dB/);
+  await page.click("#hear-result");
+  await page.locator("#result").evaluate((a) => (a.currentTime = 3));
+  await page.waitForFunction(
+    () =>
+      document.querySelector("#result").currentTime > 3 &&
+      document.querySelector(".bandUnit output").textContent.startsWith("GR ·"),
+  );
+  await page.locator("#result").evaluate((a) => a.pause());
+  await page.waitForFunction(() =>
+    document
+      .querySelector(".bandUnit output")
+      .textContent.startsWith("Peak GR"),
+  );
   const knob = page.getByLabel("Bass trim dB", { exact: true });
   await knob.scrollIntoViewIfNeeded();
   const box = await knob.boundingBox();
@@ -151,6 +164,16 @@ try {
   assert.equal(Number(await knob.inputValue()), prior + 1);
   assert.match(await meters.first().textContent(), /—/);
   await knob.fill(String(prior));
+  await page.click("#listenBank");
+  await page.waitForFunction(() =>
+    Array.from(document.querySelectorAll(".bandUnit output")).some((e) =>
+      /^GR · [1-9]/.test(e.textContent),
+    ),
+  );
+  await page.getByRole("button", { name: "Bass Solo", exact: true }).click();
+  await page.click("#clearBand");
+  await page.click("#listenBank");
+  await page.click("#home");
   await page.click("#stage-resonance summary");
   await page.click("#toggle-resonance");
   await page.click("#stage-msEq summary");

@@ -15,7 +15,7 @@ export const corrections = () => ({
 });
 const bound = (v, min, max) => Math.min(max, Math.max(min, v));
 
-function transform(n) {
+export function transform(n) {
   const half = n / 2;
   const cos = Array.from({ length: half }, (_, i) =>
     Math.cos((-2 * Math.PI * i) / n),

@@ -1,4 +1,6 @@
-import { dial, bandPanel, showReduction } from "./hardware.js";
+import { bankUI, monitor, drawBank, setBankRender } from "./bank.js";
+import { names as bandNames, edges } from "./six.js";
+import { dial, showReduction } from "./hardware.js";
 import { createAudition } from "./audition.js";
 import { stages, suggest } from "./finishing.js";
 import {
@@ -35,6 +37,9 @@ const c = new AudioContext(),
   analyser = c.createAnalyser(),
   postBus = c.createGain(),
   bus = masterBus(c, master, postBus);
+analyser.fftSize = 4096;
+analyser.maxDecibels = 0;
+analyser.minDecibels = -90;
 postBus.connect(analyser);
 analyser.connect(c.destination);
 const colors = ["#62ebbd", "#bb9cff", "#f9ba72", "#75baff", "#ef8fab"];
@@ -169,20 +174,22 @@ function slider(parent, t, key, title, min, max, step = 0.5) {
   parent.append(el);
   if (parent.classList.contains("dialRow")) {
     const ratio = title.toLowerCase().includes("ratio") || key === "ratio";
-    const unit = ratio
-      ? " : 1"
-      : title.includes("dB") || String(key).startsWith("ms")
-        ? " dB"
-        : title.endsWith("Hz")
-          ? " Hz"
-          : "";
+    const unit = title.endsWith(" ms")
+      ? " ms"
+      : ratio
+        ? " : 1"
+        : title.includes("dB") || String(key).startsWith("ms")
+          ? " dB"
+          : title.endsWith("Hz")
+            ? " Hz"
+            : "";
     const knob = dial(
       input,
       String(key).startsWith("ms")
         ? title
         : title
-            .replace(/^(Bass|Mid|High) /, "")
-            .replace(/ (dB|Hz)$/, "")
+            .replace(/^(Sub-bass|Bass|Low-mid|High-mid|Presence|Air) /, "")
+            .replace(/ (dB|Hz|ms)$/, "")
             .replace(/^Comp$|^threshold$/, "Threshold")
             .replace(/Ratio : 1|Compression/, "Ratio"),
       unit,
@@ -352,6 +359,7 @@ function frame() {
   });
   analyser.getFloatTimeDomainData(samples);
   analyser.getByteFrequencyData(bins);
+  drawBank(master, playing, $("result"), bins, c.sampleRate);
   let peak = 0;
   for (const s of samples) peak = Math.max(peak, Math.abs(s));
   const db = 20 * Math.log10(peak);
@@ -730,7 +738,11 @@ function syncRack() {
   });
 }
 function syncPlayback() {
-  sendRack?.(bypass ? { ...master, rackBypass: true } : master);
+  sendRack?.(
+    bypass
+      ? { ...master, rackBypass: true, multi: false }
+      : { ...master, ...monitor },
+  );
 }
 function initRack() {
   initPresets();
@@ -798,7 +810,10 @@ function initRack() {
   $("rackReset").onclick = () => applyMaster(rackDefaults(), "Rack reset");
   meterRack(null);
   const meter = (values) => {
-    if (playing) meterRack(values);
+    if (playing) {
+      meterRack(values);
+      if (master.multi && !bypass) showReduction(values.slice(4), true);
+    }
   };
   liveRack(c, postBus, analyser, master, meter)
     .catch(() => legacyRack(c, postBus, analyser, master, meter))
@@ -845,8 +860,12 @@ function finishingUI() {
     panel.classList.toggle("powered", !!master[key]);
     const bank = document.createElement("div");
     bank.className = key === "multi" ? "bandBank" : "dialRow";
-    if (key === "multi") bank.append(...[0, 1, 2].map(bandPanel));
+
     panel.append(summary, note, enable, bank);
+    if (key === "multi")
+      bankUI(bank, master, applyMaster, syncPlayback, () =>
+        playing ? stop() : play(),
+      );
     for (const [id, title, min, max, step] of fields) {
       slider(
         key === "multi" ? bank.children[+id.at(-1)].lastChild : bank,
@@ -884,7 +903,7 @@ function recommend() {
     s.mudCut ? "Mud cut " + s.mudCut + " dB" : "",
     s.multi
       ? "Multiband ratios " +
-        [0, 1, 2].map((i) => s["ratio" + i] + ":1").join(" / ")
+        bandNames.map((_, i) => s["ratio" + i] + ":1").join(" / ")
       : "Multiband off",
     s.dynamic ? "Dynamic EQ at " + s.dynHz + " Hz" : "Dynamic EQ off",
     s.centerBass ? "Center bass " + s.centerBass + "%" : "",
@@ -940,7 +959,7 @@ function refreshMaster() {
   update();
 }
 function invalidate() {
-  showReduction(null);
+  setBankRender(null);
   $("processReport").textContent = "";
   renderMeters = null;
   meterRack(null);
@@ -961,6 +980,7 @@ function applyMaster(params, description) {
     regionGains: [...master.regionGains],
   };
   bypass = false;
+  if (params.multi === false) for (const key in monitor) delete monitor[key];
   Object.assign(master, params);
   invalidate();
   refreshMaster();
@@ -1113,7 +1133,7 @@ $("halt").onclick = () => {
   offset = 0;
 };
 function rendered(buffer) {
-  showReduction(buffer.bandReduction);
+  setBankRender(buffer);
   $("processReport").textContent = [
     buffer.tpReduction != null
       ? "True peak reduction " + buffer.tpReduction.toFixed(2) + " dB"
@@ -1556,7 +1576,15 @@ function resetSessionMaster(settings = {}) {
 
   undo = null;
   bypass = false;
+  for (const key in monitor) delete monitor[key];
   Object.assign(master, masterDefaults(), settings);
+  if (settings?.threshold0 != null && settings.threshold5 == null) {
+    for (const k of ["threshold", "ratio", "trim"])
+      [0, 0, 1, 1, 2, 2].forEach(
+        (old, i) => (master[k + i] = settings[k + old] ?? master[k + i]),
+      );
+  }
+  edges(master).forEach((v, i) => (master["split" + i] = v));
   requestId++;
   $("rematch").disabled = false;
   reference = null;
