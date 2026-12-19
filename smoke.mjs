@@ -455,7 +455,7 @@ try {
     const links = await page
       .locator("a[download]")
       .evaluateAll((items) => items.map((item) => item.href));
-    assert.equal(links.length, 2);
+    assert.equal(links.length, 3);
     for (const link of links) {
       const response = await page.request.get(link);
       assert.equal(response.status(), 200);

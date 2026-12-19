@@ -21,8 +21,10 @@ jobs:
           distribution: temurin
           java-version: '17'
       - run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: sudo apt-get update -qq && sudo apt-get install -y nsis
       - run: npm ci
       - run: npm test
+      - run: node bench.mjs
       - run: bash package-site.sh
       - run: CHECK_DOWNLOADS=1 CHROME="$(which google-chrome)" npm run smoke
       - uses: actions/upload-artifact@v4
@@ -30,11 +32,18 @@ jobs:
           name: studio-player-site
           path: dist/
       - name: Deploy compiled site to Vercel
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.VERCEL_PROJECT_ID != ''
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.VERCEL_PROJECT_ID != ''
         env:
+          GH_TOKEN: ${{ github.token }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
         run: |
           test -n "$VERCEL_TOKEN" && test -n "$VERCEL_ORG_ID" || exit 1
+          mkdir production
+          cd production
+          gh release download -R "$GITHUB_REPOSITORY" -p StudioPlayer-Vercel.zip
+          unzip -q StudioPlayer-Vercel.zip
+          (cd .vercel/output/static/downloads && sha256sum -c SHA256SUMS)
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs .vercel/output/static/downloads/StudioPlayer.apk | grep -F 'certificate SHA-256 digest: 2ebeb3837cf105decf7d9ec90d87d34b83dbe618f1080fc2d67709cd397a43e5'
           npx --yes vercel@69.5.1 deploy --prebuilt --prod --yes --token="$VERCEL_TOKEN"

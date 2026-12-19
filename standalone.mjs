@@ -34,3 +34,7 @@ fs.writeFileSync(
   "build/StudioPlayer-Adaptive.html",
   html.replace("<body>", "<body data-open-profiles>"),
 );
+fs.writeFileSync(
+  "build/StudioPlayer-Professional.html",
+  html.replace("<body>", "<body data-professional>"),
+);

@@ -1983,3 +1983,11 @@ $("flatBells").onclick = () =>
     ),
     "Parametric EQ reset",
   );
+if (
+  document.body.hasAttribute("data-professional") ||
+  location.hash === "#professional"
+)
+  requestAnimationFrame(() => {
+    if ($("lab").hidden) switchView("jump");
+    $("drop").scrollIntoView({ block: "start" });
+  });
