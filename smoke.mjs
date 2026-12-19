@@ -1,0 +1,80 @@
+import { chromium } from "playwright-core";
+import { preview } from "vite";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+const server = await preview({ preview: { host: "127.0.0.1" } });
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME || "/usr/bin/chromium",
+  args: [
+    "--use-fake-ui-for-media-stream",
+    "--use-fake-device-for-media-stream",
+  ],
+});
+try {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(10000);
+  const errors = [];
+  page.on("pageerror", (e) => {
+    errors.push(e.message);
+    console.error(e);
+  });
+  page.on("dialog", (d) => d.accept());
+  await page.goto(server.resolvedUrls.local[0]);
+  await page.click("#play");
+  await page.waitForFunction(() => document.querySelector("meter").value > -60);
+  await page.click("#play");
+  await page.click("#home");
+  await page.click("#record");
+  await page.waitForSelector("#record.active");
+  await page.waitForTimeout(750);
+  await page.click("#record");
+  await page.waitForSelector(".wave:nth-child(2)");
+  await page.waitForFunction(
+    () => document.querySelectorAll(".wave").length === 5,
+  );
+  await page.click("#take");
+  await page.click("#piano button");
+  await page.click("#take");
+  await page.waitForFunction(
+    () => document.querySelectorAll(".wave").length === 6,
+  );
+  await page.click("#addBeat");
+  await page.fill("#prompt", "soft and warm");
+  await page.click("form button");
+  async function file(id) {
+    const got = page.waitForEvent("download");
+    await page.click("#" + id);
+    return (await got).path();
+  }
+  const saved = await file("save");
+  await page.click("#fresh");
+  await page.setInputFiles("#open", saved);
+  await page.waitForFunction(
+    () => document.querySelectorAll(".wave").length === 7,
+  );
+  for (const format of ["wav", "mp3"]) {
+    await page.click("#exportBtn");
+    const path = await file(format);
+    const data = await fs.readFile(path);
+    const result = await page.evaluate(async (base64) => {
+      const c = new AudioContext(),
+        b = await c.decodeAudioData(
+          Uint8Array.from(atob(base64), (s) => s.charCodeAt(0)).buffer,
+        );
+      return [
+        b.duration,
+        b.numberOfChannels,
+        b.getChannelData(0).some((x) => Math.abs(x) > 0.02),
+      ];
+    }, data.toString("base64"));
+    console.log(format, result);
+    assert.ok(result[0] > 8 && result[1] === 2 && result[2]);
+    if (format === "wav") await page.setInputFiles("#ref", path);
+  }
+  await page.setViewportSize({ width: 375, height: 812 });
+  assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+  assert.deepEqual(errors, []);
+} finally {
+  await browser.close();
+  server.httpServer.close();
+}

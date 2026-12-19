@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Studio Player Pro</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <strong><i>ı▮ı</i> Studio Player <small>PRO</small></strong>
+      <nav>
+        <button id="fresh">New</button><button id="save">Save</button
+        ><label>Open<input id="open" type="file" accept=".studio" /></label
+        ><a href="/downloads/">Downloads</a
+        ><button class="green" id="exportBtn">Export ↗</button>
+      </nav>
+    </header>
+    <main>
+      <section class="transport">
+        <b id="project">Night drive</b>
+        <div>
+          <button id="home" title="Rewind">|◀</button
+          ><button id="play" class="green">▶ Play</button
+          ><button id="record">● Record</button
+          ><button id="loop">↻ Loop</button>
+        </div>
+        <output id="time">00:00.00</output
+        ><span
+          ><input type="number" id="tempo" min="50" max="220" value="112" />
+          BPM</span
+        >
+      </section>
+      <div class="layout">
+        <div class="left">
+          <section>
+            <h2>
+              Arrangement <span id="count"></span
+              ><label
+                >＋ Import audio<input
+                  type="file"
+                  multiple
+                  accept="audio/*"
+                  id="importAudio"
+              /></label>
+            </h2>
+            <div class="lane">
+              <div class="caption">SECONDS</div>
+              <div id="ruler"></div>
+            </div>
+            <div id="lanes"></div>
+          </section>
+          <section>
+            <h2>
+              Beat maker <span>16 STEPS</span><button id="clear">Clear</button
+              ><button id="addBeat">＋ Add 4 bars</button>
+            </h2>
+            <div id="grid"></div>
+            <div class="keys">
+              <button id="midi">Connect MIDI</button
+              ><button id="take">Capture notes</button>
+              <div id="piano"></div>
+            </div>
+          </section>
+          <section>
+            <h2>
+              Mix bus <span>MASTERING</span
+              ><label
+                >Match reference<input id="ref" type="file" accept="audio/*"
+              /></label>
+            </h2>
+            <form>
+              <input
+                aria-label="Mastering prompt"
+                id="prompt"
+                placeholder="Describe your sound"
+                required
+              /><button class="green">Apply</button>
+            </form>
+            <p>
+              Combine keywords · warm, bright, clear, bass, punchy, loud, soft
+              or reset
+            </p>
+            <div id="master"></div>
+          </section>
+        </div>
+        <aside>
+          <section>
+            <h2>Live analysis <span id="peak">−∞ dBFS</span></h2>
+            <canvas id="scope" width="480" height="130"></canvas>
+            <div class="scale">40 Hz <span>1 kHz</span> 16 kHz</div>
+            <meter min="-60" max="0" value="-60" id="level"></meter>
+          </section>
+          <section>
+            <h2 id="selected"></h2>
+            <div id="controls"></div>
+            <button id="tuneBtn">Tune mono · chromatic</button
+            ><button id="remove">Delete</button>
+          </section>
+        </aside>
+      </div>
+    </main>
+    <footer role="status" id="status">
+      Ready · Audio stays on this device
+    </footer>
+    <dialog>
+      <h2>Export mix</h2>
+      <p>44.1 kHz · Stereo</p>
+      <button id="wav">WAV · 16 bit</button
+      ><button id="mp3">MP3 · 192 kbps</button
+      ><button id="cancel">Close</button>
+    </dialog>
+    <script type="module" src="/src/app.js"></script>
+  </body>
+</html>
