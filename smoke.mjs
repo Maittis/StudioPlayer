@@ -483,6 +483,10 @@ try {
   await page.fill("#hz", "1500");
   await page.fill("#span", "40");
   await page.click("#reject");
+  await page.selectOption("#bandChoice", "0");
+  await page.selectOption("#shape", "highpass");
+  assert.ok(await page.isHidden("#gain"));
+  await page.selectOption("#slope", "48");
   const project = await file("save");
   await page.click("#fresh");
   await page.setInputFiles("#open", project);
@@ -490,6 +494,10 @@ try {
     () => document.querySelectorAll("#cuts button").length === 3,
   );
   await page.click("#jump");
+  assert.equal(await page.inputValue("#shape"), "highpass");
+  assert.equal(await page.inputValue("#slope"), "48");
+  await page.click("#flatBells");
+  assert.equal(await page.inputValue("#shape"), "peaking");
   await page.click("#finishMaster");
   const filtered = await fs.readFile(await file("wav"));
   const response = (filtered) =>
@@ -513,6 +521,36 @@ try {
     dry.every((db) => Math.abs(db) < 0.1),
     JSON.stringify(dry),
   );
+  for (const [i, shape, freq, value] of [
+    [0, "highpass", 100, 24],
+    [1, "lowshelf", 150, 4],
+    [2, "notch", 1500, 10],
+    [3, "highshelf", 1800, -6],
+    [4, "lowpass", 1500, 36],
+  ]) {
+    await page.selectOption("#bandChoice", String(i));
+    await page.selectOption("#shape", shape);
+    await page.fill("#freq", String(freq));
+    await page.press("#freq", "Tab");
+    if (shape.endsWith("pass"))
+      await page.selectOption("#slope", String(value));
+    else {
+      const field = shape === "notch" ? "#quality" : "#gain";
+      await page.fill(field, String(value));
+      await page.press(field, "Tab");
+    }
+  }
+  await page.click("#finishMaster");
+  const eqGains = response(await fs.readFile(await file("wav")));
+  console.log("Parametric response", eqGains);
+  assert.ok(eqGains[1] < -19 && eqGains[1] > -22);
+  assert.ok(eqGains[3] < -65 && eqGains[4] < -38);
+  assert.ok(Math.abs(eqGains[2]) < 0.5);
+  await page.selectOption("#shape", "bandpass");
+  assert.ok(await page.isVisible("#quality"));
+  await page.selectOption("#shape", "off");
+  assert.ok(await page.isHidden("#quality"));
+  await page.click("#flatBells");
   await page.click("#bypassCuts");
   assert.equal(await page.locator("#cuts button").count(), 3);
   console.log(

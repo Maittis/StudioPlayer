@@ -10,18 +10,75 @@ export const cleanDefaults = () => ({
   reject: [],
 });
 export const points = [80, 270, 1000, 3500, 10000];
+export const filterNames = {
+  peaking: "Bell",
+  highpass: "Low cut",
+  lowshelf: "Low shelf",
+  highshelf: "High shelf",
+  lowpass: "High cut",
+  notch: "Notch",
+  bandpass: "Band pass",
+  off: "Off",
+};
+export const parametricDefaults = () =>
+  Object.assign(
+    {},
+    ...points.map((hz, i) => ({
+      ["freq" + i]: hz,
+      ["gain" + i]: 0,
+      ["quality" + i]: 1,
+      ["shape" + i]: "peaking",
+      ["slope" + i]: 12,
+    })),
+  );
+export function bandType(s, i) {
+  const type = s["shape" + i];
+  return Object.hasOwn(filterNames, type) ? type : "peaking";
+}
+export const isCut = (type) => type === "highpass" || type === "lowpass";
+export const usesGain = (type) =>
+  type === "peaking" || type === "lowshelf" || type === "highshelf";
+export const usesQ = (type) =>
+  type === "peaking" || type === "notch" || type === "bandpass";
+
+// Shared by the plot, monitor and offline graph. Only connect the extra
+// Butterworth sections when a steeper roll-off is selected.
+export function eqBand(c, input) {
+  const output = c.createGain(),
+    nodes = [];
+  function update(s, i) {
+    const type = bandType(s, i),
+      cut = isCut(type);
+    const count =
+      cut && [24, 36, 48].includes(s["slope" + i]) ? s["slope" + i] / 12 : 1;
+    if (nodes.length !== count) {
+      for (const node of nodes) node.disconnect();
+      if (input && nodes.length) input.disconnect(nodes[0]);
+      nodes.length = 0;
+      for (let j = 0; j < count; j++) nodes.push(c.createBiquadFilter());
+      if (input) {
+        let tail = input;
+        for (const node of nodes) tail = tail.connect(node);
+        tail.connect(output);
+      }
+    }
+    nodes.forEach((node, j) => {
+      node.type = type === "off" ? "peaking" : type;
+      node.frequency.value = Math.min(c.sampleRate * 0.4999, s["freq" + i]);
+      node.gain.value = usesGain(type) ? s["gain" + i] : 0;
+      // Web Audio uses dB for the Q of low/high passes only.
+      node.Q.value = cut
+        ? -20 * Math.log10(2 * Math.cos(((2 * j + 1) * Math.PI) / (4 * count)))
+        : s["quality" + i];
+    });
+  }
+  return { nodes, output, update };
+}
 export const corrections = () => ({
   regionGains: Array(2).fill(0),
   eq: frequencies.map(() => 0),
   linearEQ: false,
-  ...Object.assign(
-    {},
-    ...points.map((f, i) => ({
-      ["freq" + i]: f,
-      ["gain" + i]: 0,
-      ["quality" + i]: 1,
-    })),
-  ),
+  ...parametricDefaults(),
   ...cleanDefaults(),
 });
 const bound = (v, min, max) => Math.min(max, Math.max(min, v));
@@ -178,7 +235,11 @@ export function correctionStage(c, out) {
     tail = tail.connect(node);
     return node;
   }
-  const bells = points.map((hz) => filter("peaking", hz, 1));
+  const bands = points.map(() => {
+    const band = eqBand(c, tail);
+    tail = band.output;
+    return band;
+  });
   const regions = [filter("lowshelf", 26, 1), filter("peaking", 270, 1.5)];
   const eq = frequencies.map((f) => filter("peaking", f, 1.41));
   const direct = c.createGain(),
@@ -204,11 +265,7 @@ export function correctionStage(c, out) {
   );
   tail.connect(out);
   function update(s) {
-    bells.forEach((node, i) => {
-      node.frequency.value = s["freq" + i];
-      node.gain.value = s["gain" + i];
-      node.Q.value = s["quality" + i];
-    });
+    bands.forEach((band, i) => band.update(s, i));
     regions.forEach((node, i) => (node.gain.value = s.regionGains[i]));
     eq.forEach((filter, i) => (filter.gain.value = s.linearEQ ? 0 : s.eq[i]));
     const next = s.linearEQ ? s.eq.join(",") : "off";

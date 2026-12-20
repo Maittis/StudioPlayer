@@ -1468,3 +1468,6 @@ dialog {
   font: 11px/1.5 system-ui;
   padding: 6px;
 }
+#analysisPanel label[hidden] {
+  display: none;
+}

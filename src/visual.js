@@ -1,4 +1,13 @@
-import { spectrum, points } from "./reference.js";
+import {
+  spectrum,
+  points,
+  filterNames,
+  eqBand,
+  bandType,
+  isCut,
+  usesGain,
+  usesQ,
+} from "./reference.js";
 const $ = (id) => document.getElementById(id);
 const fraction = (f) => Math.log(f / 20) / Math.log(1000);
 function plot(canvas) {
@@ -32,11 +41,27 @@ export function studioView(c, bus, s, edit, save) {
     chooser = $("bandChoice");
   const filters = points.map((hz, i) => {
     chooser.add(new Option("Band " + (i + 1), i));
-    const f = c.createBiquadFilter();
-    f.type = "peaking";
-    return f;
+    return eqBand(c);
   });
-  const keys = ["freq", "gain", "quality"];
+  for (const [id, title] of Object.entries(filterNames))
+    $("shape").add(new Option(title, id));
+  const keys = ["freq", "gain", "quality", "shape", "slope"];
+  const handleGain = (i) => (usesGain(bandType(s, i)) ? s["gain" + i] : 0);
+  const hints = {
+    highpass:
+      "Low cut removes lows below the cutoff. A steeper slope reduces more bass.",
+    lowpass: "High cut rolls off highs above the cutoff.",
+    lowshelf:
+      "Low shelf boosts or reduces frequencies below the selected point.",
+    highshelf:
+      "High shelf boosts or reduces frequencies above the selected point.",
+    peaking:
+      "Bell boosts or reduces a frequency range. Higher Q narrows the range.",
+    notch: "Notch rejects the center frequency. Higher Q narrows the cut.",
+    bandpass:
+      "Band pass keeps a range around the selected frequency. Higher Q narrows it.",
+    off: "This point is bypassed. Choose a filter to use it again.",
+  };
   let active = 0,
     drag,
     dirty = true,
@@ -45,6 +70,16 @@ export function studioView(c, bus, s, edit, save) {
     curves = {};
   function sync() {
     chooser.value = active;
+    filters.forEach((band, i) => {
+      band.update(s, i);
+      chooser.options[i].textContent =
+        "Band " + (i + 1) + " · " + filterNames[bandType(s, i)];
+    });
+    const type = bandType(s, active);
+    $("filterHelp").textContent = hints[type];
+    $("gain").parentElement.hidden = !usesGain(type);
+    $("quality").parentElement.hidden = !usesQ(type);
+    $("slope").parentElement.hidden = !isCut(type);
     for (const key of keys) $(key).value = s[key + active];
     dirty = true;
   }
@@ -57,7 +92,7 @@ export function studioView(c, bus, s, edit, save) {
       const field = $(key);
       if (field.value && field.checkValidity()) {
         save();
-        s[key + active] = +field.value;
+        s[key + active] = key === "shape" ? field.value : +field.value;
         edit();
       }
       sync();
@@ -91,15 +126,16 @@ export function studioView(c, bus, s, edit, save) {
       Math.min(1, (e.clientX - r.left - 24) / (r.width - 48)),
     );
     s["freq" + active] = Math.round(20 * 1000 ** unit);
-    s["gain" + active] = Math.max(
-      -12,
-      Math.min(
-        12,
-        Math.round(
-          ((r.height / 2 - e.clientY + r.top) * 240) / (r.height - 48),
-        ) / 10,
-      ),
-    );
+    if (usesGain(bandType(s, active)))
+      s["gain" + active] = Math.max(
+        -12,
+        Math.min(
+          12,
+          Math.round(
+            ((r.height / 2 - e.clientY + r.top) * 240) / (r.height - 48),
+          ) / 10,
+        ),
+      );
     sync();
     edit();
   }
@@ -107,7 +143,7 @@ export function studioView(c, bus, s, edit, save) {
     const distances = points.map((_, i) =>
       Math.hypot(
         e.offsetX - x(s["freq" + i], eq.clientWidth),
-        e.offsetY - y(s["gain" + i], eq.clientHeight),
+        e.offsetY - y(handleGain(i), eq.clientHeight),
       ),
     );
     const d = Math.min(...distances);
@@ -174,19 +210,22 @@ export function studioView(c, bus, s, edit, save) {
       mag = new Float32Array(256),
       phase = mag.slice(),
       sum = mag.slice();
-    filters.forEach((f, i) => {
-      f.frequency.value = s["freq" + i];
-      f.gain.value = s["gain" + i];
-      f.Q.value = s["quality" + i];
-      f.getFrequencyResponse(hz, mag, phase);
-      mag.forEach((m, k) => (sum[k] += 20 * Math.log10(m)));
-    });
+    for (const band of filters)
+      for (const node of band.nodes) {
+        node.getFrequencyResponse(hz, mag, phase);
+        mag.forEach((m, k) => (sum[k] += 20 * Math.log10(Math.max(1e-9, m))));
+      }
     g.lineWidth = 2;
     trace(sum, "#75e9c6", (v) => y(Math.min(12, Math.max(-12, v)), h));
     filters.forEach((f, i) => {
-      const px = x(f.frequency.value, w),
-        py = y(f.gain.value, h);
-      g.fillStyle = i === active ? "#fff" : "#75e9c6";
+      const px = x(f.nodes[0].frequency.value, w),
+        py = y(handleGain(i), h);
+      g.fillStyle =
+        i === active
+          ? "#fff"
+          : bandType(s, i) === "off"
+            ? "#858896"
+            : "#75e9c6";
       g.beginPath();
       g.arc(px, py, 11, 0, 7);
       g.fill();

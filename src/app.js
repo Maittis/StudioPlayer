@@ -1,6 +1,6 @@
 import { limitPeaks } from "./delivery.js";
 import { units } from "./signature.js";
-import { points } from "./reference.js";
+import { parametricDefaults } from "./reference.js";
 import { studioView } from "./visual.js";
 import { diagnose, coachUI } from "./coach.js";
 import { profiles, adapt } from "./profiles.js";
@@ -2119,17 +2119,7 @@ if (
     $("drop").scrollIntoView({ block: "start" });
   });
 $("flatBells").onclick = () =>
-  applyMaster(
-    Object.assign(
-      {},
-      ...points.map((hz, i) => ({
-        ["freq" + i]: hz,
-        ["gain" + i]: 0,
-        ["quality" + i]: 1,
-      })),
-    ),
-    "Parametric EQ reset",
-  );
+  applyMaster(parametricDefaults(), "Parametric EQ reset");
 if (
   document.body.hasAttribute("data-professional") ||
   location.hash === "#professional"
