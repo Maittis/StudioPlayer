@@ -34,7 +34,7 @@ test("signature modules each change PCM and give identical block and full passes
         0.2 * Math.sin(t * 15100) +
         0.2 * Math.sin(t * 41000),
     );
-  for (const [key] of units.slice(0, 5)) {
+  for (const [key] of [...units.slice(0, 5), ["balance"]]) {
     const a = input(),
       b = input(),
       s = { ...characterDefaults(), [key]: true };
@@ -58,4 +58,40 @@ test("vocal clarity preserves pure side content", () => {
   const before = b.getChannelData(0).slice();
   processMaster(b, { ...characterDefaults(), clarity: true });
   assert.deepEqual(before, b.getChannelData(0));
+});
+
+function toneGain(hz, level, side, patch, from = 44100, to = 88200) {
+  const b = audio(
+    (t, ch) => Math.sin(2 * Math.PI * hz * t) * level * (ch && side ? -1 : 1),
+  );
+  const energy = () =>
+    b
+      .getChannelData(0)
+      .subarray(from, to)
+      .reduce((sum, x) => sum + x * x, 0);
+  const dry = energy();
+  processMaster(b, { ...characterDefaults(), balance: true, ...patch });
+  return 10 * Math.log10(energy() / dry);
+}
+test("Balance ducks strong mud while retaining more of the center and leaving quiet warmth alone", () => {
+  const mudOnly = { balanceBass: 0, balanceVoice: 0, balanceKick: 0 };
+  const center = toneGain(300, 0.25, false, mudOnly);
+  const side = toneGain(300, 0.25, true, mudOnly);
+  assert.ok(side < -2.4 && center > side && center < -1);
+  assert.ok(Math.abs(toneGain(300, 0.01, false, mudOnly)) < 0.001);
+});
+test("Balance enhances centered bass and presence without raising side vocals", () => {
+  assert.ok(toneGain(80, 0.2, false, {}) > 1);
+  assert.ok(toneGain(2550, 0.2, false, {}) > 0.7);
+  assert.ok(Math.abs(toneGain(2550, 0.2, true, {})) < 0.01);
+});
+test("Kick control emphasizes the onset rather than raising the sustained bass", () => {
+  const kickOnly = {
+    balanceBass: 0,
+    balanceVoice: 0,
+    balanceMud: 0,
+    balanceKick: 3,
+  };
+  assert.ok(toneGain(78, 0.25, false, kickOnly, 0, 882) > 1.5);
+  assert.ok(Math.abs(toneGain(78, 0.25, false, kickOnly)) < 0.01);
 });

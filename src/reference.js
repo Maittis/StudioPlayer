@@ -288,7 +288,9 @@ export function correctionStage(c, out) {
       }
     }
     const cuts = s.bypassCuts ? { ...cleanDefaults(), depth: 0 } : s;
-    rumble.forEach((node) => (node.frequency.value = cuts.rumble));
+    // Share one high-pass so the two cleanup tools never double the slope.
+    const highpass = Math.max(cuts.rumble, s.balance ? s.balanceHP : 0);
+    rumble.forEach((node) => (node.frequency.value = highpass));
     body.gain.value = s.body;
     custom.frequency.value = s.customHz;
     custom.gain.value = s.customGain;

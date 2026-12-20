@@ -1471,3 +1471,29 @@ dialog {
 #analysisPanel label[hidden] {
   display: none;
 }
+#lab #balancePanel {
+  border: 1px solid #364949;
+}
+#balancePanel > .masterRow h3 {
+  margin: 0 auto 0 0;
+  font-size: 19px;
+}
+#balanceControls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr));
+  column-gap: 36px;
+  margin-top: 14px;
+}
+#lab #balanceControls .control {
+  margin: 10px 0;
+}
+#balanceControls input {
+  min-width: 0;
+}
+#lab #balanceInfo {
+  color: var(--green);
+  font-size: 14px;
+}
+#balanceGuard[hidden] {
+  display: none;
+}

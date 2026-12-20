@@ -487,6 +487,8 @@ try {
   await page.selectOption("#shape", "highpass");
   assert.ok(await page.isHidden("#gain"));
   await page.selectOption("#slope", "48");
+  await page.getByRole("button", { name: "Punchy kick", exact: true }).click();
+  assert.match(await page.textContent("#balanceInfo"), /30 Hz/);
   const project = await file("save");
   await page.click("#fresh");
   await page.setInputFiles("#open", project);
@@ -494,6 +496,15 @@ try {
     () => document.querySelectorAll("#cuts button").length === 3,
   );
   await page.click("#jump");
+  assert.equal(
+    await page.getAttribute("#balanceToggle", "aria-pressed"),
+    "true",
+  );
+  assert.equal(
+    await page.inputValue('#balancePanel [aria-label="Kick punch dB"]'),
+    "3",
+  );
+  await page.click("#balanceToggle");
   assert.equal(await page.inputValue("#shape"), "highpass");
   assert.equal(await page.inputValue("#slope"), "48");
   await page.click("#flatBells");
@@ -551,6 +562,23 @@ try {
   await page.selectOption("#shape", "off");
   assert.ok(await page.isHidden("#quality"));
   await page.click("#flatBells");
+  await page.getByRole("button", { name: "Deep bass", exact: true }).click();
+  await page.click("#finishMaster");
+  const balance = response(await fs.readFile(await file("wav")));
+  console.log("Balance response", balance);
+  assert.ok(
+    balance[0] < -40 &&
+      balance[5] > 1.5 &&
+      balance[2] < -0.8 &&
+      balance[4] > 0.3,
+  );
+  await page.click("#balanceGuard");
+  assert.ok(await page.isChecked("#tpEnabled"));
+  await page.click("#balanceReset");
+  assert.equal(
+    await page.getAttribute("#balanceToggle", "aria-pressed"),
+    "false",
+  );
   await page.click("#bypassCuts");
   assert.equal(await page.locator("#cuts button").count(), 3);
   console.log(

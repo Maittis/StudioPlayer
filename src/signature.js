@@ -59,8 +59,42 @@ export const units = [
     ],
   ],
 ];
+export const balanceFields = [
+  ["balanceHP", "Rumble cut Hz", 0, 45, 1, 24],
+  ["balanceMudHz", "Mud center Hz", 180, 480, 5, 300],
+  ["balanceMud", "Max mud cut dB", 0, 6, 0.1, 2.5],
+  ["balanceThreshold", "Mud trigger dBFS", -48, -12, 1, -32],
+  ["balanceKick", "Kick punch dB", 0, 4, 0.1, 1.8],
+  ["balanceBass", "Bass weight dB", 0, 4, 0.1, 1.2],
+  ["balanceBassHz", "Bass center Hz", 45, 130, 1, 80],
+  ["balanceVoice", "Vocal presence dB", 0, 3, 0.1, 0.8],
+];
+export const balanceDefaults = () =>
+  Object.fromEntries(balanceFields.map(([id, , , , , v]) => [id, v]));
+export const balancePresets = {
+  Balanced: {},
+  "Deep bass": {
+    balanceHP: 20,
+    balanceBassHz: 60,
+    balanceBass: 2,
+    balanceKick: 1.2,
+    balanceMud: 2,
+  },
+  "Punchy kick": {
+    balanceHP: 26,
+    balanceKick: 3,
+    balanceBass: 0.7,
+    balanceBassHz: 85,
+  },
+  "Vocal forward": {
+    balanceVoice: 1.6,
+    balanceBass: 0.8,
+    balanceKick: 1,
+    balanceMud: 3,
+  },
+};
 export function characterDefaults() {
-  const out = {};
+  const out = { balance: false, ...balanceDefaults() };
   for (const [key, , , fields] of units) {
     out[key] = false;
     for (const [id, , , , , value] of fields) out[id] = value;
@@ -93,7 +127,88 @@ export function character(rate) {
     upper = 0,
     lower = 0;
   const channels = [0, 1].map(() => ({ mag: 0, bass: 0, bright: 0, bias: 0 }));
+  // Band-pass residuals keep the dry signal outside each working region.
+  // Separate mid and side paths let us retain more centered low-mid body.
+  function band(hz, q) {
+    const w = (2 * Math.PI * hz) / rate,
+      alpha = Math.sin(w) / (2 * q);
+    const k = alpha / (1 + alpha),
+      a1 = (-2 * Math.cos(w)) / (1 + alpha),
+      a2 = (1 - alpha) / (1 + alpha);
+    let z1 = 0,
+      z2 = 0;
+    return (x) => {
+      const y = k * x + z1;
+      z1 = z2 - a1 * y;
+      z2 = -k * x - a2 * y;
+      return y;
+    };
+  }
+  const follow = (ms) => 1 - Math.exp(-1000 / (ms * rate));
+  const snap = follow(2),
+    hold = follow(32),
+    sustain = follow(70),
+    rise = follow(14),
+    fall = follow(165);
+  let balance;
+  function configureBalance(cfg) {
+    if (!cfg.balance) {
+      balance = null;
+      return;
+    }
+    const key = [cfg.balanceBassHz, cfg.balanceMudHz].join();
+    if (balance?.key !== key) {
+      const mudMid = band(cfg.balanceMudHz, 1.6),
+        mudSide = band(cfg.balanceMudHz, 1.6);
+      const weight = band(cfg.balanceBassHz, 1.15),
+        kick = band(78, 1.05),
+        voice = band(2550, 1.2);
+      let fast = 0,
+        slow = 0,
+        mudLevel = 0;
+      balance = {
+        key,
+        process(l, r) {
+          for (let i = 0; i < l.length; i++) {
+            let m = (l[i] + r[i]) * 0.5,
+              side = (l[i] - r[i]) * 0.5;
+            const midMud = mudMid(m),
+              sideMud = mudSide(side);
+            const energy = Math.max(Math.abs(midMud), Math.abs(sideMud));
+            mudLevel += (energy - mudLevel) * (energy > mudLevel ? rise : fall);
+            const over = Math.min(
+              1,
+              Math.max(0, (mudLevel - balance.threshold) / balance.threshold),
+            );
+            const cut = balance.cut * over;
+            m -= midMud * cut * 0.65;
+            side -= sideMud * cut;
+            const hit = kick(m),
+              level = Math.abs(hit);
+            fast += (level - fast) * (level > fast ? snap : hold);
+            slow += (level - slow) * sustain;
+            const onset = Math.max(
+              0,
+              Math.min(1, (fast - 1.7 * slow) / (fast + 0.001)),
+            );
+            m +=
+              weight(m) * balance.bass +
+              hit * onset * balance.punch +
+              voice(m) * balance.presence;
+            l[i] = m + side;
+            r[i] = m - side;
+          }
+        },
+      };
+    }
+    balance.threshold = amp(cfg.balanceThreshold);
+    balance.cut = 1 - amp(-cfg.balanceMud);
+    balance.bass = amp(cfg.balanceBass) - 1;
+    balance.punch = amp(cfg.balanceKick) - 1;
+    balance.presence = amp(cfg.balanceVoice) - 1;
+  }
   function configure(next) {
+    configureBalance(next);
     s = next;
     drive = 1 + s.valveDrive * 0.035;
     bias = 0.12;
@@ -135,6 +250,7 @@ export function character(rate) {
     return x;
   }
   function process(l, r) {
+    balance?.process(l, r);
     if (!(s.tube || s.tape || s.enhance || s.exciter || s.clarity)) return;
     for (let i = 0; i < l.length; i++) {
       let a = l[i],

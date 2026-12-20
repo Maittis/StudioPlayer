@@ -1,5 +1,10 @@
 import { limitPeaks } from "./delivery.js";
-import { units } from "./signature.js";
+import {
+  units,
+  balanceFields,
+  balancePresets,
+  balanceDefaults,
+} from "./signature.js";
 import { parametricDefaults } from "./reference.js";
 import { studioView } from "./visual.js";
 import { diagnose, coachUI } from "./coach.js";
@@ -1081,7 +1086,61 @@ function recommend() {
     .join(" · ");
 }
 
+for (const [name, patch] of Object.entries(balancePresets)) {
+  const button = document.createElement("button");
+  button.textContent = name;
+  button.onclick = () =>
+    applyMaster(
+      { ...balanceDefaults(), ...patch, balance: true },
+      name + " balance enabled",
+    );
+  $("balancePresets").append(button);
+}
+$("balanceToggle").onclick = () =>
+  applyMaster({ balance: !master.balance }, "Low-end balance updated");
+$("balanceReset").onclick = () =>
+  applyMaster(
+    { ...balanceDefaults(), balance: false },
+    "Low-end balance reset",
+  );
+$("balanceGuard").onclick = () =>
+  applyMaster(
+    { tpEnabled: true, tpCeiling: Math.min(-1, master.tpCeiling) },
+    "True peak limiter enabled",
+  );
+function showBalance() {
+  const on = master.balance;
+  $("balanceToggle").textContent = on ? "Bypass balance" : "Enable balance";
+  $("balanceToggle").classList.toggle("active", on);
+  $("balanceToggle").setAttribute("aria-pressed", on);
+  for (const b of $("balancePresets").children) {
+    const values = { ...balanceDefaults(), ...balancePresets[b.textContent] };
+    const chosen =
+      on && Object.entries(values).every(([k, v]) => master[k] === v);
+    b.classList.toggle("active", chosen);
+    b.setAttribute("aria-pressed", chosen);
+  }
+  const hp = Math.max(master.balanceHP, master.bypassCuts ? 0 : master.rumble);
+  $("balanceGuard").hidden = !on || master.tpEnabled;
+  $("balanceInfo").textContent = on
+    ? [
+        hp ? "Low cut " + hp + " Hz" : "Low cut off",
+        "Lighter mud reduction in the center",
+        !master.bypassCuts && master.mudCut ? "Manual mud cut also active" : "",
+        master.tpEnabled
+          ? "True peak ceiling " + master.tpCeiling + " dBTP"
+          : "Check peaks after boosting",
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "Off · Choose a preset or enable balance to hear these settings.";
+}
+$("balanceControls").oninput = showBalance;
 function signatureUI() {
+  $("balanceControls").replaceChildren();
+  for (const [key, title, min, max, step] of balanceFields)
+    slider($("balanceControls"), master, key, title, min, max, step);
+  showBalance();
   const rack = $("colors");
   rack.replaceChildren();
   for (const [key, name, note, controls] of units) {
@@ -1112,7 +1171,10 @@ function signatureUI() {
       const input = card.lastChild.lastChild.querySelector("input");
       input.setAttribute("aria-label", name + " " + title);
       if (key === "tpEnabled")
-        input.addEventListener("input", () => ($(id).value = input.value));
+        input.addEventListener("input", () => {
+          $(id).value = input.value;
+          showBalance();
+        });
     }
     rack.append(card);
   }
@@ -1709,6 +1771,7 @@ function currentCuts() {
   };
 }
 function syncCuts() {
+  showBalance();
   const { rumble, mudHz, mudCut, depth, reject, bypassCuts } = master;
   const count =
     Number(!!rumble) + Number(!!mudCut) + Number(!!depth) + reject.length;
