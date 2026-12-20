@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Studio Player Pro</title>
-    <script type="module" crossorigin src="./assets/index-ByiHTmur.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-0xyZX07l.css">
+    <script type="module" crossorigin src="./assets/index-CTvSbjrY.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Brob1eW6.css">
   </head>
   <body>
     <header>
@@ -369,6 +369,28 @@
           <h2>
             Final processing <span>LIVE MONITOR · RENDER &amp; EXPORT</span>
           </h2>
+          <article class="rack" id="loudPanel">
+            <h3>Final loudness</h3>
+            <label
+              >Boost
+              <input
+                id="finalGain"
+                type="range"
+                min="0"
+                max="12"
+                step=".5"
+                value="0"
+              /><output id="gainRead">0 dB</output></label
+            >
+            <div class="masterRow">
+              <button id="gainListen">Play live</button>
+              <button id="gainCheck">Check loudness</button>
+              <button id="gainReset">Reset boost</button>
+              <button id="gainExport" class="green">Export master ↗</button>
+            </div>
+            <p id="gainHint"></p>
+            <p id="gainReport" role="status"></p>
+          </article>
           <p>
             Use Master full song to hear these settings in the mastered player.
             Play live monitors the full chain. Live resonance detection adapts
@@ -628,11 +650,28 @@
         </div>
       </div>
     </main>
-    <footer role="status" id="status">
-      Ready · Audio stays on this device
+    <footer>
+      <div id="exportReady" hidden>
+        <a id="downloadReady" class="green">Download</a>
+        <button id="saveAs">Save as…</button>
+        <button id="dismissFile" aria-label="Dismiss exported file">×</button>
+      </div>
+      <span role="status" id="status">Ready · Audio stays on this device</span>
     </footer>
     <dialog>
       <h2>Export mix</h2>
+      <label
+        >Final boost
+        <input
+          type="range"
+          min="0"
+          max="12"
+          step=".5"
+          id="exportGain"
+          value="0"
+        /><output id="exportGainRead">0 dB</output></label
+      >
+      <p id="exportHint"></p>
       <p>WAV · stereo</p>
       <div class="masterRow">
         <select id="rate" aria-label="WAV sample rate">
@@ -656,6 +695,7 @@
       <button id="wav">Export WAV</button
       ><button id="mp3">MP3 · 192 kbps · 44.1 kHz</button
       ><button id="cancel">Close</button>
+      <p id="exportStatus" role="status"></p>
     </dialog>
   </body>
 </html>
