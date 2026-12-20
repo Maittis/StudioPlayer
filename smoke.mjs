@@ -147,6 +147,18 @@ try {
     .filter({ hasText: "Roots Bass" })
     .click();
   assert.match(await page.textContent("#profilePlan"), /-12\.9 LUFS/);
+  assert.match(
+    await page.textContent("#livePreset"),
+    /Live preview · Roots Bass/,
+  );
+  await page.click("#hearDry");
+  assert.match(await page.textContent("#livePreset"), /original/);
+  await page.click("#hearDry");
+  assert.match(await page.textContent("#livePreset"), /Roots Bass/);
+  await page.focus("#profileStrength");
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await page.textContent("#strengthValue"), "105%");
+  await page.keyboard.press("ArrowLeft");
   await page.check("#recordedLevel");
   assert.match(await page.textContent("#profilePlan"), /-10\.2 LUFS/);
   await page

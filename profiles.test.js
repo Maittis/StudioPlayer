@@ -46,3 +46,29 @@ test("Roots Bass adapts low-end gain without copying the reference overshoot", (
   assert.equal(normal.tpCeiling, loud.tpCeiling);
   assert.deepEqual(normal.eq, loud.eq);
 });
+
+import { truePeak } from "./src/delivery.js";
+test("Limiter skips only intervals below the ceiling", () => {
+  const data = Float32Array.from(
+    { length: 48000 },
+    (_, i) => 0.52 * Math.sin(i * 0.01) + 0.08 * Math.sin(i * 0.28),
+  );
+  for (let i = 0; i < data.length; i += 301) data[i] = i % 2 ? -0.92 : 0.98;
+  const buffer = { numberOfChannels: 1, getChannelData: () => data };
+  for (const factor of [4, 8, 16]) {
+    const full = new Float32Array(data.length),
+      fast = full.slice();
+    assert.equal(
+      truePeak(buffer, fast, factor, 0.8),
+      truePeak(buffer, full, factor),
+    );
+    assert.ok(fast.some((v, i) => v === 0 && full[i] > 0));
+    assert.ok(full.every((v, i) => v <= 0.8 || fast[i] === v));
+  }
+});
+test("Strength increases EQ contrast without changing the loudness target", () => {
+  const soft = adapt(profiles[0], profiles[3], false, 0.25),
+    bold = adapt(profiles[0], profiles[3], false, 1.5);
+  assert.equal(soft.target, bold.target);
+  assert.ok(bold.eq.some((v, i) => Math.abs(v - soft.eq[i]) > 2));
+});

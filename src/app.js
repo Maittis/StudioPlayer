@@ -1,3 +1,4 @@
+import { limitPeaks } from "./delivery.js";
 import { units } from "./signature.js";
 import { points } from "./reference.js";
 import { studioView } from "./visual.js";
@@ -28,8 +29,10 @@ import { parsePrompt, presets } from "./assistant.js";
 import { eraseBand } from "./reference.js";
 const prior = new WeakMap();
 import { cleanDefaults, frequencies, fingerprint, fit } from "./reference.js";
-import { styles, measure } from "./mastering.js";
+import { adaptiveGain, styles, measure } from "./mastering.js";
 import { masterBus, masterDefaults } from "./audio.js";
+let livePreset = null,
+  adaptiveExport = null;
 let playId = 0,
   bypass = false,
   revision = 0;
@@ -95,6 +98,12 @@ function position() {
   return playing ? Math.max(0, c.currentTime - origin) : offset;
 }
 function stop() {
+  if (livePreset) {
+    livePreset = null;
+    $("hearPreset").textContent = "▶ Hear preset";
+    $("hearDry").textContent = "Original";
+    $("livePreset").textContent = "";
+  }
   offset = position();
   playing = false;
   meterRack(renderMeters);
@@ -114,7 +123,7 @@ function seek(pos) {
 function update() {
   for (const s of sources)
     s.channel.update(s.track.solo || !tracks.some((t) => t.solo));
-  bus.update(bypass);
+  bus.update(!livePreset && bypass, livePreset ?? master);
   syncPlayback();
 }
 function play() {
@@ -765,9 +774,11 @@ function syncRack() {
 }
 function syncPlayback() {
   sendRack?.(
-    bypass
-      ? { ...masterDefaults(), rackBypass: true, playId }
-      : { ...master, ...monitor, playId },
+    livePreset
+      ? { ...livePreset, playId }
+      : bypass
+        ? { ...masterDefaults(), rackBypass: true, playId }
+        : { ...master, ...monitor, playId },
   );
 }
 function initRack() {
@@ -931,7 +942,37 @@ $("adaptive").onclick = () => {
 $("renderPro").onclick = () => analyze(true);
 let picked = profiles[0],
   runningProfile = false;
+function profileSettings() {
+  return adapt(
+    sourceProfile,
+    picked,
+    $("recordedLevel").checked,
+    +$("profileStrength").value / 100,
+  );
+}
+function hearProfile(dry = false) {
+  if (!sourceProfile || runningProfile || recorder) return;
+  livePreset = dry
+    ? masterDefaults()
+    : { ...masterDefaults(), ...currentCuts(), ...profileSettings() };
+  if (!playing) play();
+  else update();
+  $("hearPreset").textContent = "Ⅱ Pause";
+  $("hearDry").textContent = dry ? "Back to preset" : "Original";
+  $("livePreset").textContent = dry
+    ? "Listening to original"
+    : "Live preview · " + picked.name + " · Render to finalize loudness";
+}
+$("hearPreset").onclick = () => (livePreset ? stop() : hearProfile());
+$("hearDry").onclick = () => hearProfile(!livePreset || livePreset.tpEnabled);
+$("profileStrength").oninput = () => {
+  $("strengthValue").textContent = $("profileStrength").value + "%";
+  previewProfile();
+  if (livePreset) hearProfile();
+};
 function previewProfile() {
+  for (const id of ["hearDry", "hearPreset", "profileStrength"])
+    $(id).disabled = !sourceProfile || runningProfile;
   if (picked.lockLevel) $("recordedLevel").checked = false;
   $("recordedLevel").disabled = runningProfile || !!picked.lockLevel;
   $("runProfile").disabled = !sourceProfile || runningProfile;
@@ -939,7 +980,7 @@ function previewProfile() {
     $("profilePlan").textContent = "Waiting for source analysis.";
     return;
   }
-  const plan = adapt(sourceProfile, picked, $("recordedLevel").checked);
+  const plan = profileSettings();
   $("profilePlan").textContent =
     picked.name +
     " · " +
@@ -968,24 +1009,29 @@ profiles.forEach((profile) => {
     for (const el of $("profiles").children)
       el.setAttribute("aria-pressed", el === b);
     previewProfile();
+    hearProfile();
   };
   $("profiles").append(b);
 });
-$("recordedLevel").onchange = previewProfile;
+$("recordedLevel").onchange = () => {
+  previewProfile();
+  if (livePreset) hearProfile();
+};
 $("runProfile").onclick = async () => {
   if (!sourceProfile || runningProfile) return;
   const name = picked.name;
-  const settings = adapt(sourceProfile, picked, $("recordedLevel").checked);
+  const settings = profileSettings();
   applyMaster({ ...masterDefaults(), ...currentCuts(), ...settings }, name);
   const before = undo;
   const id = sourceId;
   runningProfile = true;
+  previewProfile();
   for (const b of $("profiles").children) b.disabled = true;
   $("recordedLevel").disabled = true;
   $("runProfile").disabled = true;
   $("runProfile").textContent = "Rendering…";
   try {
-    await analyze(true);
+    await analyze(true, true);
     if (id === sourceId && masterProfile && master.target === settings.target) {
       undo = before;
       $("profilePlan").textContent =
@@ -999,6 +1045,8 @@ $("runProfile").onclick = async () => {
       $("profilePlan").textContent = $("report").textContent;
   } finally {
     runningProfile = false;
+    for (const id of ["hearDry", "hearPreset", "profileStrength"])
+      $(id).disabled = !sourceProfile;
     for (const b of $("profiles").children) b.disabled = false;
     $("recordedLevel").disabled = !!picked.lockLevel;
     $("runProfile").disabled = !sourceProfile;
@@ -1115,6 +1163,8 @@ function refreshMaster() {
   update();
 }
 function invalidate() {
+  adaptiveExport = null;
+  if (livePreset) stop();
   $("fixStatus").textContent = "";
   if (masterProfile && !runningProfile) previewProfile();
   $("masterCheck").textContent = "";
@@ -1307,7 +1357,7 @@ $("halt").onclick = () => {
   stop();
   offset = 0;
 };
-function rendered(buffer) {
+function rendered(buffer, stats) {
   $("masterCheck").textContent = "Master · " + scanQuality(buffer);
   setBankRender(buffer);
   $("processReport").textContent = [
@@ -1325,7 +1375,7 @@ function rendered(buffer) {
     .join(" · ");
   renderMeters = buffer.rackMeters;
   meterRack(renderMeters);
-  masterProfile = fingerprint(buffer);
+  masterProfile = fingerprint(buffer, stats);
   previewAudio("result", buffer);
   $("renderInfo").textContent =
     masterProfile.lufs.toFixed(1) +
@@ -1561,7 +1611,7 @@ $("notchHz").onchange = () => {
   if ($("notchHz").reportValidity())
     applyMaster({ notchHz: +$("notchHz").value }, "Notch frequency updated");
 };
-async function analyze(normalize) {
+async function analyze(normalize, adaptivePass = false) {
   const version = revision,
     settings = { ...master };
   $("normalize").disabled = $("analyze").disabled = true;
@@ -1569,13 +1619,47 @@ async function analyze(normalize) {
     if (!tracks.length) throw Error("Add audio before analyzing");
     $("report").textContent = "Measuring full mix…";
     if (normalize && !settings.tpEnabled) settings.protect = true;
-    let stats, mix;
+    let stats, mix, base;
     for (let pass = 0; pass < 4; pass++) {
-      mix = await render(tracks, settings, length());
+      if (adaptivePass) {
+        $("profilePlan").textContent =
+          picked.name + " · Adjusting loudness · pass " + (pass + 1);
+        if (!base) {
+          base = await render(
+            tracks,
+            { ...settings, volume: 0, protect: false, tpEnabled: false },
+            length(),
+          );
+          mix = c.createBuffer(2, base.length, base.sampleRate);
+          mix.rackMeters = base.rackMeters;
+        }
+        adaptiveGain(base, mix, settings);
+      } else mix = await render(tracks, settings, length());
       if (version !== revision) return;
       stats = measure(mix);
       if (!Number.isFinite(stats.lufs))
         throw Error("No measurable signal · check mute and solo");
+      const delta = settings.target - stats.lufs;
+      if (
+        adaptivePass &&
+        (pass >= 2 ||
+          Math.abs(delta) < 0.15 ||
+          settings.volume ===
+            Math.max(-60, Math.min(12, settings.volume + delta)))
+      ) {
+        $("profilePlan").textContent =
+          picked.name + " · Checking true peaks at 8×";
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        if (version !== revision) return;
+        mix.tpReduction = limitPeaks(
+          mix,
+          settings.tpCeiling,
+          settings.tpLook,
+          settings.tpRelease,
+          settings.tpFactor,
+        );
+        if (mix.tpReduction) stats = measure(mix);
+      }
       if (
         !normalize ||
         pass === 3 ||
@@ -1590,7 +1674,8 @@ async function analyze(normalize) {
       settings.volume = gain;
     }
     if (normalize) applyMaster(settings, "Target processing complete");
-    rendered(mix);
+    rendered(mix, stats);
+    if (adaptivePass) adaptiveExport = { mix, key: exportKey() };
     const error = Math.abs(settings.target - stats.lufs);
     displayStats(
       stats,
@@ -1892,6 +1977,12 @@ files("open", async (f) => {
   grid();
   draw();
 });
+function exportKey() {
+  return JSON.stringify([
+    master,
+    tracks.map(({ buffer, original, ...params }) => params),
+  ]);
+}
 const modal = document.querySelector("dialog");
 $("exportBtn").onclick = () => modal.showModal();
 $("cancel").onclick = () => modal.close();
@@ -1902,12 +1993,12 @@ for (const format of ["wav", "mp3"])
     msg("Rendering " + format + "…");
     const bits = format === "wav" ? +$("bits").value : 16,
       dither = $("dither").checked;
-    const mix = await render(
-      tracks,
-      master,
-      length(),
-      format === "wav" ? +$("rate").value : 44100,
-    );
+    const rate = format === "wav" ? +$("rate").value : 44100;
+    const mix =
+      adaptiveExport?.mix.sampleRate === rate &&
+      adaptiveExport.key === exportKey()
+        ? adaptiveExport.mix
+        : await render(tracks, master, length(), rate);
     const clipped = [0, 1].some((i) =>
       mix.getChannelData(i).some((v) => Math.abs(v) > 1),
     );

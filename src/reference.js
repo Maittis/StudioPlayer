@@ -112,8 +112,7 @@ export function spectrum(buffer, regions = [], detail) {
   );
   return powers.map((p) => 10 * Math.log10(Math.max(1e-9, p / (total || 1))));
 }
-export function fingerprint(buffer) {
-  const stats = measure(buffer);
+export function fingerprint(buffer, stats = measure(buffer)) {
   if (!Number.isFinite(stats.lufs))
     throw Error("No measurable signal. Check the source, mute and solo.");
   const regions = [];

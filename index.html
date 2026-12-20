@@ -196,10 +196,28 @@
         <section id="profilePanel">
           <h2>Adaptive mastering presets</h2>
           <p>
-            Choose a profile to preview its settings for this mix. Applying it
-            replaces the master chain and keeps your frequency cleanup.
+            Click a preset to hear it live. Switch while playing to compare the
+            same passage. Apply &amp; render replaces the master chain and keeps
+            your frequency cleanup.
           </p>
           <div id="profiles"></div>
+          <div class="masterRow">
+            <button id="hearPreset" disabled>▶ Hear preset</button>
+            <button id="hearDry" disabled>Original</button>
+            <label
+              >Strength
+              <input
+                id="profileStrength"
+                type="range"
+                min="25"
+                max="150"
+                step="5"
+                value="100"
+              />
+              <output id="strengthValue">100%</output></label
+            >
+          </div>
+          <p id="livePreset" role="status"></p>
           <div class="masterRow">
             <label
               ><input type="checkbox" id="recordedLevel" /> Use measured

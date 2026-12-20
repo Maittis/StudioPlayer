@@ -69,15 +69,17 @@ export const profiles = [
     target: -12.9,
   },
 ];
-export function adapt(source, profile, originalLevel = false) {
+export function adapt(source, profile, originalLevel = false, strength = 1) {
   const target =
     originalLevel && !profile.lockLevel
       ? profile.lufs
       : (profile.target ?? profile.lufs);
-  const plan = fit(source, profile, 0.65);
+  const plan = fit(source, profile, 0.65 * strength);
   const bound = (v, min, max) => Math.max(min, Math.min(max, v));
   const round = (x) => Math.round(10 * x) / 10;
-  const eq = plan.eq.map((v, i) => round(bound(v, -4, i === 0 ? 1 : 3)));
+  const eq = plan.eq.map((v, i) =>
+    round(bound(v, -4 * strength, (i === 0 ? 1 : 3) * strength)),
+  );
   const ratio = round(Math.min(2.5, plan.ratio));
   return {
     eq,

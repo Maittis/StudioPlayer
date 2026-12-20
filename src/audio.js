@@ -70,8 +70,8 @@ export function masterBus(c, settings, out) {
     active = { ...masterDefaults(), ...settings },
     cleanup = correctionStage(c, stage.input),
     chain = strip(c, active, cleanup.input);
-  function update(bypass = false) {
-    Object.assign(active, masterDefaults(), bypass ? {} : settings);
+  function update(bypass = false, audition = settings) {
+    Object.assign(active, masterDefaults(), bypass ? {} : audition);
     cleanup.update(active);
     stage.update(active);
     chain.update();

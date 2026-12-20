@@ -212,17 +212,36 @@ export function outputStage(c, output) {
       clip.curve = null;
       return;
     }
-    const limit = 10 ** (ceiling / 20),
-      knee = 0.85 * limit;
-    clip.curve = Float32Array.from({ length: 8193 }, (_, i) => {
-      const x = i / 4096 - 1;
-      return Math.abs(x) <= knee
-        ? x
-        : Math.sign(x) *
-            (knee +
-              (limit - knee) *
-                Math.tanh((Math.abs(x) - knee) / (limit - knee)));
-    });
+    clip.curve = ceilingCurve(ceiling);
   }
   return { input, update };
+}
+
+function ceilingCurve(ceiling) {
+  const limit = 10 ** (ceiling / 20),
+    knee = 0.85 * limit;
+  return Float32Array.from({ length: 8193 }, (_, i) => {
+    const x = i / 4096 - 1;
+    return Math.abs(x) <= knee
+      ? x
+      : Math.sign(x) *
+          (knee +
+            (limit - knee) * Math.tanh((Math.abs(x) - knee) / (limit - knee)));
+  });
+}
+
+// Adaptive chains have no nonlinear stages between post-compressor
+// gain and the output shaper. Reuse that linear signal on every pass.
+export function adaptiveGain(source, output, settings) {
+  const curve = ceilingCurve(settings.ceiling);
+  const gain = 4096 * 10 ** (settings.volume / 20);
+  for (let ch = 0; ch < 2; ch++) {
+    const input = source.getChannelData(ch),
+      result = output.getChannelData(ch);
+    for (let i = 0; i < input.length; i++) {
+      const x = Math.min(8192, Math.max(0, 4096 + input[i] * gain));
+      const k = Math.min(8191, Math.floor(x));
+      result[i] = curve[k] + (curve[k + 1] - curve[k]) * (x - k);
+    }
+  }
 }

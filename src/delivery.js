@@ -17,15 +17,43 @@ export function kernel(factor = 4) {
   });
 }
 const cache = new Map();
-export function truePeak(buffer, envelope, factor = 4) {
+export function truePeak(buffer, envelope, factor = 4, floor = 0) {
   if (!cache.has(factor)) cache.set(factor, kernel(factor));
   const phases = cache.get(factor),
     taps = phases[0].length;
   let maximum = 0;
+  // For a normalized FIR, summation by parts bounds the interpolated
+  // value by the center sample plus max adjacent change times this norm.
+  // Only limiter scans may ignore blocks provably below their ceiling.
+  const norm =
+    floor &&
+    Math.max(
+      ...phases.map((h) => {
+        let sum = 0,
+          total = 0;
+        for (let k = 0; k < taps - 1; k++) {
+          sum += h[k] - (k === taps / 2 - 1 ? 1 : 0);
+          total += Math.abs(sum);
+        }
+        return total;
+      }),
+    );
   const [a, b, c] = phases;
   for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
     const x = buffer.getChannelData(ch);
     for (let i = 0; i < x.length; i++) {
+      if (floor && i % 32 === 0 && i >= taps && i + 32 + taps <= x.length) {
+        let change = 0,
+          amplitude = 0;
+        for (let j = i - taps / 2; j < i + 32 + taps / 2; j++) {
+          change = Math.max(change, Math.abs(x[j] - x[j - 1]));
+          amplitude = Math.max(amplitude, Math.abs(x[j]));
+        }
+        if (amplitude + change * norm < floor - 1e-7) {
+          i += 31;
+          continue;
+        }
+      }
       let p = 0,
         q = 0,
         r = 0;
@@ -74,7 +102,7 @@ export function limitPeaks(
     rate = buffer.sampleRate;
   const future = Math.max(1, Math.round((lookahead * rate) / 1000));
   const peaks = new Float32Array(buffer.length);
-  const before = truePeak(buffer, peaks, factor);
+  const before = truePeak(buffer, peaks, factor, limit);
   if (before <= limit) return 0;
   // Scan backwards to build a linear attack reaching each peak in time.
   let reduction = 0,
@@ -98,7 +126,7 @@ export function limitPeaks(
     for (const data of channels) data[i] *= 1 - reduction;
   }
   // Gain modulation can create new intersample peaks. Verify the output.
-  const trim = Math.min(1, limit / truePeak(buffer, null, factor));
+  const trim = Math.min(1, limit / truePeak(buffer, null, factor, limit));
   if (trim < 1)
     for (const data of channels)
       for (let i = 0; i < data.length; i++) data[i] *= trim;
