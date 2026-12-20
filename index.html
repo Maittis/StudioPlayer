@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Studio Player Pro</title>
-    <script type="module" crossorigin src="./assets/index-BxlEv98u.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-BQQHvego.css">
+    <script type="module" crossorigin src="./assets/index-ByiHTmur.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-0xyZX07l.css">
   </head>
   <body>
     <header>
@@ -283,6 +283,23 @@
             Switch on a module to hear it live. Color stages run before the
             plug-in rack. The limiter shares its settings with Final processing.
           </p>
+          <article class="rack" id="balancePanel">
+            <div class="masterRow">
+              <h3>Kick, bass &amp; vocal balance</h3>
+              <button id="balanceToggle" aria-pressed="false">Enable</button>
+              <button id="balanceReset">Reset</button>
+            </div>
+            <p>
+              Choose a preset to clear rumble and reduce low-mid buildup as it
+              rises. Kick punch lifts short attacks. Bass weight and vocal
+              presence shape centered sound, including other instruments in the
+              same range.
+            </p>
+            <div class="masterRow" id="balancePresets"></div>
+            <div id="balanceControls"></div>
+            <p id="balanceInfo" role="status"></p>
+            <button id="balanceGuard">Enable true peak limiter</button>
+          </article>
           <article class="rack" id="cleanup">
             <div class="masterRow">
               <h3>Frequency cleanup <span>POST-EQ</span></h3>
