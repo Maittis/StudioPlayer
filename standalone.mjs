@@ -1,6 +1,15 @@
 import fs from "node:fs";
 let html = fs
   .readFileSync("dist/index.html", "utf8")
+  .replaceAll(/\/assets\/studio-icon\.(png|svg)/g, (url, ext) => {
+    const type = ext === "svg" ? "svg+xml" : "png";
+    return (
+      "data:image/" +
+      type +
+      ";base64," +
+      fs.readFileSync("dist" + url, "base64")
+    );
+  })
   .replace(
     /<script[^>]*src="([^"]+)"[^>]*><\/script>/,
     (_, url) =>

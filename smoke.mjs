@@ -21,7 +21,26 @@ try {
     console.error(e);
   });
   page.on("dialog", (d) => d.accept());
+  async function verifyIcons() {
+    const sizes = await page.evaluate(async () =>
+      Promise.all(
+        Array.from(
+          document.querySelectorAll(
+            'link[rel="icon"],link[rel="apple-touch-icon"]',
+          ),
+          async (link) => {
+            const icon = new Image();
+            icon.src = link.href;
+            await icon.decode();
+            return icon.naturalWidth;
+          },
+        ),
+      ),
+    );
+    assert.deepEqual(sizes, [180, 64, 180]);
+  }
   await page.goto(server.resolvedUrls.local[0]);
+  await verifyIcons();
   await page.click("#openRack");
   assert.equal(await page.locator("#rackGrid article:visible").count(), 4);
   assert.equal(await page.locator("#presetButtons button:visible").count(), 10);
@@ -644,6 +663,7 @@ try {
   if (process.env.CHECK_DOWNLOADS) {
     await page.click("nav a");
     await page.waitForSelector("a[download]");
+    await verifyIcons();
     const links = await page
       .locator("a[download]")
       .evaluateAll((items) => items.map((item) => item.href));
