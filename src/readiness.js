@@ -2,8 +2,15 @@
 export function mixCheck(stats, quality, analysis, duration) {
   const findings = [];
   let revisit = false;
-  function add(text, time, severe = false) {
-    findings.push({ text, time });
+  function add(
+    text,
+    time,
+    severe = false,
+    heading = "Loud peaks",
+    action = "",
+    preview = null,
+  ) {
+    findings.push({ text, time, heading, action, preview, severe });
     if (severe) revisit = true;
   }
   if (quality.flat >= 4 || quality.over > Math.max(100, duration * 20)) {
@@ -18,34 +25,77 @@ export function mixCheck(stats, quality, analysis, duration) {
       quality.first,
     );
   }
-  if (quality.lossSeconds >= 0.8 || stats.correlation < -0.45) {
+  const severe =
+    quality.lossSeconds >= 0.8 ||
+    (stats.correlation < -0.45 && quality.monoDrop >= 5);
+  if (severe || quality.monoDrop >= 5) {
+    const drop = quality.monoDrop;
+    const detail =
+      drop >= 60
+        ? "The sound almost vanished"
+        : drop >= 5
+          ? `The level fell by ${drop.toFixed(1)} dB at its worst`
+          : "The left and right sides partially cancelled";
+    const seconds = quality.monoSeconds;
     add(
-      "Some sounds may disappear on a single speaker. Listen in mono and check wide effects or doubled tracks before mastering.",
-      quality.lossTime >= 0 ? quality.lossTime : quality.phase,
-      true,
-    );
-  } else if (quality.phase >= 0) {
-    add(
-      "Check this part on one speaker. If an instrument becomes much quieter, reduce its stereo widening.",
-      quality.phase,
+      detail +
+        " when both sides were combined for a single speaker." +
+        (seconds > 0
+          ? ` This drop reached 5 dB or more for ${seconds < 0.1 ? "less than 0.1" : seconds.toFixed(1)} seconds in total.`
+          : ""),
+      quality.monoTime >= 0 ? quality.monoTime : quality.phase,
+      severe,
+      "Will the song hold up on a phone?",
+      "Compare Original and Mono. If the lead or kick fades away, turn off stereo widening on that track and compare again. If only the room sound gets softer and the main parts stay clear, leave it alone.",
+      "mono",
     );
   }
   const advice = {
-    Rumble:
-      "There may be a low rumble under the music. Check the kick and bass for unwanted noise.",
-    "Low-mid buildup":
-      "The mix may sound muddy. Check whether the bass, keys or guitars cover the words.",
-    Harshness:
-      "Some notes may sound sharp. Listen for a voice or instrument that hurts your ears.",
-    Sibilance:
-      "Listen for sharp S sounds or splashy cymbals. Soften them if they stand out.",
+    Rumble: [
+      "Deep bass or rumble?",
+      "If you hear a low vibration between kick hits, try a low cut at 25 Hz on the noisy track. Back off if the bass loses weight.",
+    ],
+    "Low-mid buildup": [
+      "Warm or muddy?",
+      "Compare the two clips. If the words or melody become clearer without thinning the bass, try the same 1.5 dB cut on the backing part that gets in the way. If the original sounds fuller and just as clear, keep it.",
+    ],
+    Harshness: [
+      "Do loud notes hurt?",
+      "If the softer version takes the sting out, reduce this frequency on the part that sounds sharp. Keep the original if the lead loses its bite.",
+    ],
+    Sibilance: [
+      "Do S sounds jump out?",
+      "If the softer version helps only on S sounds, use a de-esser on the vocal. If cymbals are the problem, adjust the drum track instead.",
+    ],
   };
   for (const hit of analysis.hits) {
-    if (hit.count >= Math.max(3, analysis.frames * 0.12))
-      add(advice[hit.label], hit.time);
+    if (hit.count < Math.max(3, analysis.frames * 0.12)) continue;
+    const [heading, action] = advice[hit.label];
+    const percent = Math.round((100 * hit.count) / analysis.frames);
+    const hz = hit.hz;
+    const area = {
+      Rumble: "Very deep bass",
+      "Low-mid buildup": "The lower middle notes",
+      Harshness: "Bright upper notes",
+      Sibilance: "High, hissing sounds",
+    }[hit.label];
+    add(
+      `${area} stood out in about ${percent}% of the music I checked. The strongest example was around ${hz} Hz.`,
+      hit.time,
+      false,
+      heading,
+      action,
+      hit.label === "Rumble" ? "rumble" : hz,
+    );
   }
+  findings.sort((a, b) => Number(b.severe) - Number(a.severe));
   if (duration < 3)
-    add("This clip is very short. Check the full song before deciding.", null);
+    add(
+      "This clip is very short. Check the full song before deciding.",
+      null,
+      false,
+      "Short clip",
+    );
   return {
     title: revisit
       ? "Revisit the mix first"
@@ -53,9 +103,9 @@ export function mixCheck(stats, quality, analysis, duration) {
         ? "Listen to a few things first"
         : "Ready to try mastering",
     summary: revisit
-      ? "These problems are usually easier to fix in the original tracks."
+      ? "Start with the first warning. Check it in the original tracks before making the whole song louder."
       : findings.length
-        ? "If these parts sound right to you, go ahead and master."
+        ? "You can try mastering. Listen to the flagged parts first and only change what sounds worse."
         : "No major warning signs found. Listen once more for clear words, steady bass and a kick you can hear.",
     findings,
   };

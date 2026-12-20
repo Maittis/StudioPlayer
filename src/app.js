@@ -111,7 +111,9 @@ function length() {
 function position() {
   return playing ? Math.max(0, c.currentTime - origin) : offset;
 }
+let checkClip;
 function stop() {
+  checkClip?.stop();
   if (livePreset) {
     livePreset = null;
     $("hearPreset").textContent = "▶ Hear preset";
@@ -400,7 +402,59 @@ $("songWave").onclick = (e) => {
   offset = at(e);
   play();
 };
-function reportMix(title, summary = "", findings = []) {
+// Replay exactly the same passage through a temporary path outside the master.
+function playCheck(audio, time, mode, button) {
+  const wasPlaying = checkClip?.button === button;
+  stop();
+  listenOff();
+  if (wasPlaying) return;
+  c.resume();
+  const source = c.createBufferSource();
+  source.buffer = audio;
+  const gain = c.createGain();
+  if (mode === "mono") {
+    gain.channelCount = 1;
+    gain.channelCountMode = "explicit";
+    source.connect(gain);
+  } else if (mode) {
+    const filter = c.createBiquadFilter();
+    filter.type = mode === "rumble" ? "highpass" : "peaking";
+    filter.frequency.value = mode === "rumble" ? 25 : mode;
+    filter.Q.value = mode === "rumble" ? -3 : 1;
+    filter.gain.value = -1.5;
+    source.connect(filter).connect(gain);
+  } else source.connect(gain);
+  gain.connect(c.destination);
+  const start = Math.max(0, Math.min(time - 2, audio.duration - 6));
+  const duration = Math.min(6, audio.duration);
+  const now = c.currentTime,
+    edge = Math.min(0.01, duration / 3);
+  gain.gain
+    .setValueAtTime(0, now)
+    .linearRampToValueAtTime(0.8, now + edge)
+    .setValueAtTime(0.8, now + duration - edge)
+    .linearRampToValueAtTime(0, now + duration);
+  const label = button.textContent;
+  button.textContent = label.replace("▶", "■ Stop");
+  function finish() {
+    source.onended = null;
+    gain.disconnect();
+    button.textContent = label;
+    checkClip = null;
+  }
+  checkClip = {
+    button,
+    stop() {
+      source.stop();
+      finish();
+    },
+  };
+  source.onended = finish;
+  source.start(now, start, duration);
+}
+
+function reportMix(title, summary = "", findings = [], audio) {
+  checkClip?.stop();
   $("mixVerdict").textContent = title;
   $("mixSummary").textContent = summary;
   $("mixVerdict").dataset.state = title.startsWith("Revisit")
@@ -409,8 +463,18 @@ function reportMix(title, summary = "", findings = []) {
       ? "listen"
       : "";
   $("mixFindings").replaceChildren();
-  for (const { text, time } of findings) {
+  for (const { text, time, heading, action, preview, severe } of findings) {
     const row = document.createElement("li");
+    const label = document.createElement("strong");
+    label.textContent = (severe ? "Fix first · " : "") + heading;
+    const detail = document.createElement("p");
+    detail.textContent = text;
+    row.append(label, detail);
+    if (action) {
+      const tip = document.createElement("p");
+      tip.textContent = action;
+      row.append(tip);
+    }
     if (Number.isFinite(time) && time >= 0) {
       const hear = document.createElement("button");
       hear.textContent =
@@ -418,14 +482,23 @@ function reportMix(title, summary = "", findings = []) {
         Math.floor(time / 60) +
         ":" +
         String(Math.floor(time % 60)).padStart(2, "0");
-      hear.onclick = () => {
-        const player = $("original");
-        player.currentTime = Math.max(0, time - 1);
-        player.play();
-      };
-      row.append(hear);
+      const controls = document.createElement("div");
+      controls.append(hear);
+      hear.textContent += " · Original";
+      hear.onclick = () => playCheck(audio, time, null, hear);
+      if (preview) {
+        const compare = document.createElement("button");
+        compare.textContent =
+          preview === "mono"
+            ? "▶ Mono"
+            : preview === "rumble"
+              ? "▶ Low cut · 25 Hz"
+              : `▶ Try −1.5 dB at ${preview} Hz`;
+        compare.onclick = () => playCheck(audio, time, preview, compare);
+        controls.append(compare);
+      }
+      row.append(controls);
     }
-    row.append(text);
     $("mixFindings").append(row);
   }
 }
@@ -1619,7 +1692,7 @@ async function inspectSource() {
     sourceProfile = fingerprint(audio);
     const diagnosis = diagnose(audio, sourceProfile);
     const result = mixCheck(sourceProfile, quality, diagnosis, audio.duration);
-    reportMix(result.title, result.summary, result.findings);
+    reportMix(result.title, result.summary, result.findings, audio);
     coachUI(diagnosis, async (plan) => {
       if (id !== sourceId) return;
       applyMaster(

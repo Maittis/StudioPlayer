@@ -57,10 +57,12 @@ test("Clean stereo gets a cautious go-ahead and a brief tone does not trigger a 
     "Ready to try mastering",
   );
   const result = check(tone, tone, [
-    { label: "Low-mid buildup", count: 30, time: 4 },
+    { label: "Low-mid buildup", hz: 275, count: 30, time: 4 },
   ]);
   assert.match(result.title, /Listen/);
-  assert.match(result.findings[0].text, /muddy/);
+  assert.match(result.findings[0].heading, /muddy/);
+  assert.match(result.findings[0].text, /30%.*275 Hz/);
+  assert.equal(result.findings[0].preview, 275);
   assert.equal(result.findings[0].time, 4);
 });
 test("Repeated clipping and severe loss on a single speaker trigger a mix review", () => {
@@ -73,4 +75,17 @@ test("Repeated clipping and severe loss on a single speaker trigger a mix review
   assert.match(phase.title, /Revisit/);
   assert.equal(phase.findings[0].time, 0);
   assert.match(phase.findings[0].text, /single speaker/);
+});
+test("Reports measured mono loss and ignores weak opposite channel", () => {
+  const weak = check(
+    tone,
+    tone.map((x) => -0.01 * x),
+  );
+  assert.equal(weak.findings.length, 0);
+  const strong = check(
+    tone,
+    tone.map((x) => -0.5 * x),
+  );
+  assert.match(strong.findings[0].text, /10.0 dB.*1.0 seconds/);
+  assert.equal(strong.findings[0].preview, "mono");
 });

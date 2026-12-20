@@ -185,6 +185,9 @@ export function qualityMeter(rate) {
     total = 0,
     over = 0,
     flat = 0,
+    monoDrop = 0,
+    monoTime = -1,
+    monoSeconds = 0,
     lossSeconds = 0,
     lossTime = -1,
     worst = 1,
@@ -197,6 +200,14 @@ export function qualityMeter(rate) {
     if (ll + rr > n * 1e-7 && ll * rr > 0) {
       valid = true;
       const corr = Math.max(-1, Math.min(1, lr / Math.sqrt(ll * rr)));
+      // Compare (L+R)/2 with the average power of the two channels.
+      const drop =
+        -10 * Math.log10(Math.max(0, (ll + rr + 2 * lr) / (2 * (ll + rr))));
+      if (drop >= 5) monoSeconds += n / rate;
+      if (drop > monoDrop) {
+        monoDrop = drop;
+        monoTime = (total - n) / rate;
+      }
       // Energy loss beyond 6 dB compared with uncorrelated stereo.
       if (ll + rr + 2 * lr < 0.25 * (ll + rr)) {
         if (lossTime < 0) lossTime = (total - n) / rate;
@@ -237,6 +248,9 @@ export function qualityMeter(rate) {
   function read(final = false) {
     if (final && n > rate * 0.02) flush();
     return {
+      monoDrop,
+      monoTime,
+      monoSeconds,
       lossSeconds,
       lossTime,
       over,

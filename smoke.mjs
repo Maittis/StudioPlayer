@@ -135,6 +135,43 @@ try {
   console.log("Master WAV", stats);
   assert.ok(Math.abs(stats.lufs + 14) < 0.3);
   assert.ok(stats.peak <= -0.99);
+  const low = Float32Array.from(
+    { length: 44100 * 4 },
+    (_, i) => 0.3 * Math.sin((2 * Math.PI * 265 * i) / 44100),
+  );
+  const opposite = low.map((v) => -v);
+  await page.setInputFiles("#upload", {
+    name: "Compare.wav",
+    mimeType: "audio/wav",
+    buffer: Buffer.from(
+      await encode(
+        {
+          sampleRate: 44100,
+          length: low.length,
+          getChannelData: (ch) => (ch ? opposite : low),
+        },
+        "wav",
+      ).arrayBuffer(),
+    ),
+  });
+  await page.waitForSelector("#mixFindings button:has-text('Mono')");
+  for (const choice of ["Original", "Mono", "Try −1.5"]) {
+    const button = page
+      .locator("#mixFindings button")
+      .filter({ hasText: choice })
+      .first();
+    await button.click();
+    assert.match(await button.textContent(), /Stop/);
+    assert.equal(
+      await page.locator("#mixFindings button:has-text('Stop')").count(),
+      1,
+    );
+  }
+  await page.click("#halt");
+  assert.equal(
+    await page.locator("#mixFindings button:has-text('Stop')").count(),
+    0,
+  );
   await page.setInputFiles("#upload", {
     name: "Mix.wav",
     mimeType: "audio/wav",
