@@ -3,6 +3,7 @@ export const frequencies = [
   31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000,
 ];
 export const cleanDefaults = () => ({
+  bypassCuts: false,
   rumble: 0,
   mudHz: 300,
   mudCut: 0,
@@ -229,16 +230,17 @@ export function correctionStage(c, out) {
         feed.connect(convolution).connect(sum);
       }
     }
-    rumble.forEach((node) => (node.frequency.value = s.rumble));
+    const cuts = s.bypassCuts ? { ...cleanDefaults(), depth: 0 } : s;
+    rumble.forEach((node) => (node.frequency.value = cuts.rumble));
     body.gain.value = s.body;
     custom.frequency.value = s.customHz;
     custom.gain.value = s.customGain;
     hum.frequency.value = s.notchHz;
-    hum.gain.value = -s.depth;
+    hum.gain.value = -cuts.depth;
     mud.frequency.value = s.mudHz;
-    mud.gain.value = -s.mudCut;
+    mud.gain.value = -cuts.mudCut;
     notches.forEach((group, i) => {
-      const band = s.reject[i];
+      const band = cuts.reject[i];
       for (const node of group) {
         node.frequency.value = band?.hz ?? 0;
         node.Q.value = band ? bound(band.hz / band.span, 0.1, 1000) : 10;

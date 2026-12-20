@@ -404,7 +404,7 @@ try {
     /MP3 export vs reference/,
   );
   await page.click("#fresh");
-  const tones = [10, 50, 300, 1500, 3000];
+  const tones = [10, 50, 300, 1500, 3000, 60];
   const samples = Float32Array.from({ length: 44100 * 4 }, (_, i) =>
     tones.reduce(
       (s, f) => s + 0.1 * Math.sin((2 * Math.PI * f * i) / 44100),
@@ -428,9 +428,40 @@ try {
   });
   await page.waitForSelector(".wave");
   await page.click("#jump");
+  assert.equal(
+    await page.locator("#signature #cleanup #clean input").count(),
+    4,
+  );
+  const toggles = page.locator("#colors .plugTitle button");
+  assert.equal(await toggles.count(), 6);
+  for (const button of await toggles.all()) {
+    await button.click();
+    assert.equal(await button.getAttribute("aria-pressed"), "true");
+    await button.click();
+    assert.equal(await button.getAttribute("aria-pressed"), "false");
+  }
+  await page.click("#hum60");
+  await page.click("#hum60");
+  assert.equal(await page.locator("#cuts button").count(), 0);
+  for (let hz = 100; hz <= 106; hz++) {
+    await page.fill("#hz", String(hz));
+    await page.click("#reject");
+  }
+  assert.equal(await page.locator("#cuts button").count(), 6);
+  assert.match(await page.textContent("#cutStatus"), /Six notches/);
+  await page.click("#cuts button:first-child");
+  await page.click("#reject");
+  await page.click("#flat");
+  assert.equal(await page.locator("#cuts button").count(), 0);
   await page.click("#sub");
   await page.click("#box");
   await page.click("#hum50");
+  await page.click("#hum60");
+  assert.equal(
+    await page.inputValue('#clean [aria-label="Rumble cut Hz"]'),
+    "30",
+  );
+  assert.equal(await page.inputValue('#clean [aria-label="Mud cut dB"]'), "6");
   await page.fill("#hz", "1500");
   await page.fill("#span", "40");
   await page.click("#reject");
@@ -438,21 +469,34 @@ try {
   await page.click("#fresh");
   await page.setInputFiles("#open", project);
   await page.waitForFunction(
-    () => document.querySelectorAll("#cuts button").length === 2,
+    () => document.querySelectorAll("#cuts button").length === 3,
   );
   await page.click("#jump");
   await page.click("#finishMaster");
   const filtered = await fs.readFile(await file("wav"));
-  const gains = tones.map((f) => {
-    let x = 0,
-      y = 0;
-    for (let i = 2 * 44100; i < 3 * 44100; i++) {
-      const a = filtered.readInt16LE(44 + 4 * i) / 32767;
-      x += a * Math.cos((2 * Math.PI * f * i) / 44100);
-      y += a * Math.sin((2 * Math.PI * f * i) / 44100);
-    }
-    return 20 * Math.log10((2 * Math.hypot(x, y)) / 4410);
-  });
+  const response = (filtered) =>
+    tones.map((f) => {
+      let x = 0,
+        y = 0;
+      for (let i = 2 * 44100; i < 3 * 44100; i++) {
+        const a = filtered.readInt16LE(44 + 4 * i) / 32767;
+        x += a * Math.cos((2 * Math.PI * f * i) / 44100);
+        y += a * Math.sin((2 * Math.PI * f * i) / 44100);
+      }
+      return 20 * Math.log10((2 * Math.hypot(x, y)) / 4410);
+    });
+  const gains = response(filtered);
+  assert.ok(gains[5] < -50);
+  await page.click("#bypassCuts");
+  assert.ok(await page.isDisabled("#reject"));
+  await page.click("#finishMaster");
+  const dry = response(await fs.readFile(await file("wav")));
+  assert.ok(
+    dry.every((db) => Math.abs(db) < 0.1),
+    JSON.stringify(dry),
+  );
+  await page.click("#bypassCuts");
+  assert.equal(await page.locator("#cuts button").count(), 3);
   console.log(
     "Cut test (dB)",
     Object.fromEntries(tones.map((f, i) => [f, gains[i]])),

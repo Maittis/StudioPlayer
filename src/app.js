@@ -1131,10 +1131,7 @@ function refreshMaster() {
   $("focusControls").replaceChildren();
   for (const args of [
     ["focus", "Vocal focus dB", -12, 12, 0.1],
-    ["rumble", "Rumble cut Hz", 0, 150, 1],
     ["centerBass", "Center bass %", 0, 100, 1],
-    ["mudCut", "Mud cut dB", 0, 36, 0.1],
-    ["depth", "Notch depth dB", 0, 60, 0.5],
   ])
     slider($("focusControls"), master, ...args);
 
@@ -1699,12 +1696,53 @@ let reference,
   requestId = 0;
 function currentCuts() {
   const { rumble, mudHz, mudCut, reject, notchHz, depth } = master;
-  return { rumble, mudHz, mudCut, reject, notchHz, depth };
+  return {
+    rumble,
+    mudHz,
+    mudCut,
+    reject,
+    notchHz,
+    depth,
+    bypassCuts: master.bypassCuts,
+  };
 }
+function syncCuts() {
+  const { rumble, mudHz, mudCut, depth, reject, bypassCuts } = master;
+  const count =
+    Number(!!rumble) + Number(!!mudCut) + Number(!!depth) + reject.length;
+  $("cutControls").disabled = bypassCuts;
+  $("bypassCuts").disabled = !count && !bypassCuts;
+  $("bypassCuts").textContent = bypassCuts ? "Restore cuts" : "Bypass cuts";
+  $("bypassCuts").setAttribute("aria-pressed", bypassCuts);
+  $("cutStatus").textContent = bypassCuts
+    ? "Cleanup bypassed for playback and export"
+    : (count
+        ? count + (count === 1 ? " active cut" : " active cuts")
+        : "No active cuts") +
+      " · " +
+      reject.length +
+      " of 6 deep notches";
+  for (const [id, on] of [
+    ["sub", rumble === 30],
+    ["box", mudHz === 300 && mudCut === 6],
+    ["hum50", reject.some((b) => b.hz === 50)],
+    ["hum60", reject.some((b) => b.hz === 60)],
+  ]) {
+    $(id).setAttribute("aria-pressed", on);
+    $(id).classList.toggle("active", on);
+  }
+}
+$("bypassCuts").onclick = () =>
+  applyMaster({ bypassCuts: !master.bypassCuts }, "Cleanup bypass updated");
+$("clean").oninput = syncCuts;
 function renderCuts() {
+  syncCuts();
   $("clean").replaceChildren();
 
+  slider($("clean"), master, "rumble", "Rumble cut Hz", 0, 150, 1);
   slider($("clean"), master, "mudHz", "Mud Hz", 120, 650, 1);
+  slider($("clean"), master, "mudCut", "Mud cut dB", 0, 36, 0.1);
+  slider($("clean"), master, "depth", "Notch depth dB", 0, 60, 0.5);
 
   $("cuts").replaceChildren();
   master.reject.forEach(({ hz, span }, i) => {
@@ -1724,9 +1762,12 @@ function renderCuts() {
   );
 }
 function addNotch(hz, span) {
-  if (master.reject.length >= 6) return msg("Remove a notch first");
+  if (master.reject.length >= 6)
+    return ($("cutStatus").textContent =
+      "Six notches in use. Remove one to add another.");
   if (master.reject.some((b) => b.hz === hz))
-    return msg("That center is already cut");
+    return ($("cutStatus").textContent =
+      hz + " Hz is already cut. Remove it to change the width.");
   applyMaster(
     { reject: [...master.reject, { hz, span }] },
     "Rejecting " + hz + " Hz",
@@ -1734,15 +1775,28 @@ function addNotch(hz, span) {
 }
 $("reject").onclick = () => {
   for (const id of ["hz", "span"])
-    if (!$(id).value || !$(id).reportValidity())
+    if (!$(id).reportValidity())
       return msg("Enter a valid frequency and width");
   addNotch(+$("hz").value, +$("span").value);
 };
 $("flat").onclick = () =>
-  applyMaster({ ...cleanDefaults(), depth: 0 }, "Frequency cuts cleared");
-$("sub").onclick = () => applyMaster({ rumble: 30 }, "High-pass enabled");
-$("box").onclick = () => applyMaster({ mudHz: 300, mudCut: 6 }, "Mud reduced");
-for (const hz of [50, 60]) $("hum" + hz).onclick = () => addNotch(hz, 3);
+  applyMaster(
+    { ...cleanDefaults(), depth: 0, notchHz: 60 },
+    "Frequency cuts cleared",
+  );
+$("sub").onclick = () =>
+  applyMaster({ rumble: master.rumble === 30 ? 0 : 30 }, "High-pass updated");
+$("box").onclick = () =>
+  applyMaster(
+    { mudHz: 300, mudCut: master.mudHz === 300 && master.mudCut === 6 ? 0 : 6 },
+    "Mud cut updated",
+  );
+for (const hz of [50, 60])
+  $("hum" + hz).onclick = () => {
+    const reject = master.reject.filter((b) => b.hz !== hz);
+    if (reject.length === master.reject.length) addNotch(hz, 3);
+    else applyMaster({ reject }, "Hum notch removed");
+  };
 $("blend").oninput = () => {
   table();
   $("strength").textContent = $("blend").value + "%";
