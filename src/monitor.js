@@ -185,6 +185,8 @@ export function qualityMeter(rate) {
     total = 0,
     over = 0,
     flat = 0,
+    lossSeconds = 0,
+    lossTime = -1,
     worst = 1,
     phase = -1,
     first = -1,
@@ -195,6 +197,11 @@ export function qualityMeter(rate) {
     if (ll + rr > n * 1e-7 && ll * rr > 0) {
       valid = true;
       const corr = Math.max(-1, Math.min(1, lr / Math.sqrt(ll * rr)));
+      // Energy loss beyond 6 dB compared with uncorrelated stereo.
+      if (ll + rr + 2 * lr < 0.25 * (ll + rr)) {
+        if (lossTime < 0) lossTime = (total - n) / rate;
+        lossSeconds += n / rate;
+      }
       worst = Math.min(worst, corr);
       if (corr < -0.2 && phase < 0) phase = (total - n) / rate;
     }
@@ -229,7 +236,15 @@ export function qualityMeter(rate) {
   }
   function read(final = false) {
     if (final && n > rate * 0.02) flush();
-    return { over, flat, worst: valid ? worst : null, phase, first };
+    return {
+      lossSeconds,
+      lossTime,
+      over,
+      flat,
+      worst: valid ? worst : null,
+      phase,
+      first,
+    };
   }
   return { add, read };
 }

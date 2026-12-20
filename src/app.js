@@ -1,3 +1,11 @@
+import {
+  connectClip,
+  scheduleFade,
+  drawFades,
+  waveform,
+  fades,
+} from "./fades.js";
+import { mixCheck } from "./readiness.js";
 import { limitPeaks, truePeak } from "./delivery.js";
 import {
   units,
@@ -10,7 +18,7 @@ import { studioView } from "./visual.js";
 import { diagnose, coachUI } from "./coach.js";
 import { profiles, adapt } from "./profiles.js";
 import { blindTest } from "./blind.js";
-import { qualityText, scanQuality } from "./monitor.js";
+import { qualityMeter, qualityText, scanQuality } from "./monitor.js";
 import { bankUI, monitor, drawBank, setBankRender } from "./bank.js";
 import { names as bandNames, edges } from "./six.js";
 import { dial, showReduction } from "./hardware.js";
@@ -49,7 +57,7 @@ const $ = (id) => document.getElementById(id),
 window.onunhandledrejection = (e) => msg(e.reason.message || String(e.reason));
 window.onerror = (s) => msg(s);
 const c = new AudioContext(),
-  master = masterDefaults(),
+  master = { ...masterDefaults(), fadeIn: 0, fadeOut: 0 },
   analyser = c.createAnalyser(),
   postBus = c.createGain(),
   bus = masterBus(c, master, postBus);
@@ -57,7 +65,8 @@ analyser.fftSize = 4096;
 analyser.maxDecibels = 0;
 analyser.minDecibels = -90;
 postBus.connect(analyser);
-analyser.connect(c.destination);
+const songGain = c.createGain();
+analyser.connect(songGain).connect(c.destination);
 const visual = studioView(
   c,
   analyser,
@@ -138,6 +147,7 @@ function play() {
   if (playing) stop();
   if (offset >= length()) offset = 0;
   origin = c.currentTime - offset;
+  scheduleFade(songGain.gain, master, length(), c.currentTime, offset);
   playId++;
   $("liveCheck").textContent = "";
   playing = true;
@@ -151,8 +161,11 @@ function play() {
     s.route = c.createGain();
     s.route.connect(bus.input);
     s.channel = strip(c, t, s.route);
-    s.connect(s.channel.input);
-    s.start(
+    connectClip(
+      c,
+      s,
+      t,
+      s.channel.input,
       Math.max(c.currentTime, origin + t.start),
       Math.max(0, offset - t.start),
     );
@@ -312,7 +325,113 @@ function at(e) {
   );
 }
 $("ruler").onclick = (e) => seek(at(e));
+let songPeaks = null;
+function showFades() {
+  for (const [prefix, item, duration] of [
+    ["clip", selected, selected?.buffer.duration],
+    ["song", master, length()],
+  ]) {
+    $(prefix + "Fades").hidden = !item || (prefix === "song" && !songPeaks);
+    if (!item) continue;
+    const [a, b] = fades(item, duration);
+    $(prefix + "In").value = +a.toFixed(3);
+    $(prefix + "Out").value = +b.toFixed(3);
+    $(prefix + "In").max = $(prefix + "Out").max = duration;
+  }
+  if (!songPeaks) return;
+  const cv = $("songWave"),
+    ctx = cv.getContext("2d");
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = "#75e9c6";
+  const scale = 55 / Math.max(0.01, ...songPeaks);
+  songPeaks.forEach((v, i) =>
+    ctx.fillRect(i, 60 - v * scale, 1, 1 + 2 * v * scale),
+  );
+  drawFades(ctx, 0, cv.width, master, length());
+}
+for (const prefix of ["clip", "song"]) {
+  const song = prefix === "song";
+  const item = () => (song ? master : selected);
+  const duration = () => (song ? length() : selected.buffer.duration);
+  function setTimes(a, b) {
+    const t = item();
+    if (!t) return;
+    const resume = playing,
+      at = position();
+    listenOff();
+    stop();
+    if (song) undo = { ...master };
+    Object.assign(t, { fadeIn: a, fadeOut: b });
+    if (song) {
+      invalidate();
+      $("undoMaster").disabled = false;
+    } else draw();
+    showFades();
+    if (resume) {
+      offset = at;
+      play();
+    }
+  }
+  for (const side of ["In", "Out"]) {
+    const field = $(prefix + side);
+    field.onchange = () => {
+      if (!item()) return;
+      const d = duration(),
+        n = Math.min(d, Math.max(0, +field.value || 0));
+      const [a, b] = fades(item(), d);
+      if (side === "In") setTimes(n, Math.min(b, d - n));
+      else setTimes(Math.min(a, d - n), n);
+    };
+    $(prefix + "Hear" + side).onclick = () => {
+      if (!item()) return;
+      const start = song ? 0 : item().start;
+      const [a, b] = fades(item(), duration());
+      stop();
+      offset =
+        start +
+        (side === "In" ? 0 : Math.max(0, duration() - Math.max(3, b + 1)));
+      play();
+    };
+  }
+  $(prefix + "Clear").onclick = () => setTimes(0, 0);
+}
+$("songWave").onclick = (e) => {
+  stop();
+  offset = at(e);
+  play();
+};
+function reportMix(title, summary = "", findings = []) {
+  $("mixVerdict").textContent = title;
+  $("mixSummary").textContent = summary;
+  $("mixVerdict").dataset.state = title.startsWith("Revisit")
+    ? "warn"
+    : findings.length
+      ? "listen"
+      : "";
+  $("mixFindings").replaceChildren();
+  for (const { text, time } of findings) {
+    const row = document.createElement("li");
+    if (Number.isFinite(time) && time >= 0) {
+      const hear = document.createElement("button");
+      hear.textContent =
+        "▶ " +
+        Math.floor(time / 60) +
+        ":" +
+        String(Math.floor(time % 60)).padStart(2, "0");
+      hear.onclick = () => {
+        const player = $("original");
+        player.currentTime = Math.max(0, time - 1);
+        player.play();
+      };
+      row.append(hear);
+    }
+    row.append(text);
+    $("mixFindings").append(row);
+  }
+}
+
 function draw() {
+  showFades();
   invalidate();
   $("count").textContent = tracks.length + " TRACKS";
   $("lanes").replaceChildren();
@@ -367,6 +486,7 @@ function draw() {
         peak = Math.max(peak, Math.abs(a[j]));
       ctx.fillRect(x0 + x, 49 - peak * 48, 1, 2 + peak * 96);
     }
+    drawFades(ctx, x0, w, t, t.buffer.duration);
     cv.image = image;
     $("lanes").append(row);
   });
@@ -1183,6 +1303,7 @@ function signatureUI() {
   }
 }
 function refreshMaster() {
+  showFades();
   syncGain();
   signatureUI();
   visual.sync();
@@ -1256,6 +1377,8 @@ function applyMaster(params, description) {
   bypass = false;
   if (params.multi === false) for (const key in monitor) delete monitor[key];
   Object.assign(master, params);
+  if (playing)
+    scheduleFade(songGain.gain, master, length(), c.currentTime, position());
   invalidate();
   refreshMaster();
   msg(description);
@@ -1461,6 +1584,9 @@ function rendered(buffer, stats) {
   table();
 }
 async function inspectSource() {
+  reportMix("Checking your song…");
+  songPeaks = null;
+  showFades();
   coachUI(null);
   const id = ++sourceId;
   sourceProfile = null;
@@ -1484,9 +1610,17 @@ async function inspectSource() {
       throw Error("Upload a track or add audio to your arrangement.");
     const audio = await render(tracks, masterDefaults(), length());
     if (id !== sourceId) return;
-    $("sourceCheck").textContent = "Source · " + scanQuality(audio);
+    const meter = qualityMeter(audio.sampleRate);
+    meter.add(audio.getChannelData(0), audio.getChannelData(1));
+    const quality = meter.read(true);
+    $("sourceCheck").textContent = "Source · " + qualityText(quality);
+    songPeaks = waveform(audio);
+    showFades();
     sourceProfile = fingerprint(audio);
-    coachUI(diagnose(audio, sourceProfile), async (plan) => {
+    const diagnosis = diagnose(audio, sourceProfile);
+    const result = mixCheck(sourceProfile, quality, diagnosis, audio.duration);
+    reportMix(result.title, result.summary, result.findings);
+    coachUI(diagnosis, async (plan) => {
       if (id !== sourceId) return;
       applyMaster(
         { ...masterDefaults(), ...plan },
@@ -1517,7 +1651,15 @@ async function inspectSource() {
       "No strong imbalance detected. Listen to the quietest and loudest sections before exporting.";
     table();
   } catch (e) {
-    if (id === sourceId) $("advice").textContent = e.message;
+    if (id === sourceId) {
+      $("advice").textContent = e.message;
+      reportMix(
+        "I couldn’t check this mix",
+        tracks.length
+          ? "Check that the song plays and the tracks aren’t muted."
+          : "Upload a song or add a track first.",
+      );
+    }
   }
 }
 function restoreProject() {
@@ -1539,7 +1681,18 @@ function restoreProject() {
 }
 async function uploadSong(file) {
   const token = ++sourceId;
-  const audio = await decode(file);
+  reportMix("Opening your song…");
+  let audio;
+  try {
+    audio = await decode(file);
+  } catch {
+    if (token === sourceId)
+      reportMix(
+        "I couldn’t open that song",
+        "Try a WAV or MP3 file. Your previous mix is unchanged.",
+      );
+    return;
+  }
   if (token !== sourceId || $("lab").hidden) return;
   $("halt").click();
   projectBackup ??= {
@@ -1989,7 +2142,7 @@ function resetSessionMaster(settings = {}) {
   undo = null;
   bypass = false;
   for (const key in monitor) delete monitor[key];
-  Object.assign(master, masterDefaults(), settings);
+  Object.assign(master, masterDefaults(), { fadeIn: 0, fadeOut: 0 }, settings);
   if (settings?.threshold0 != null && settings.threshold5 == null) {
     for (const k of ["threshold", "ratio", "trim"])
       [0, 0, 1, 1, 2, 2].forEach(

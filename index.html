@@ -99,6 +99,27 @@
           </section>
           <section>
             <h2 id="selected"></h2>
+            <div id="clipFades" class="rack">
+              <h3>Track fades</h3>
+              <div class="masterRow fades">
+                <label
+                  >Fade in (seconds)
+                  <input id="clipIn" type="number" min="0" step="any" value="0"
+                /></label>
+                <button id="clipHearIn">▶ Start</button>
+                <label
+                  >Fade out (seconds)
+                  <input
+                    id="clipOut"
+                    type="number"
+                    min="0"
+                    step="any"
+                    value="0"
+                /></label>
+                <button id="clipHearOut">▶ Ending</button>
+                <button id="clipClear">Clear fades</button>
+              </div>
+            </div>
             <div id="controls"></div>
             <button id="tuneBtn">Tune mono · chromatic</button
             ><button id="remove">Delete</button>
@@ -151,6 +172,42 @@
             >Drop a song here or choose Upload track. Audio stays on this
             device.</span
           >
+        </section>
+        <section id="mixCheck" aria-live="polite">
+          <h2>Is my mix ready?</h2>
+          <strong id="mixVerdict"></strong>
+          <p id="mixSummary"></p>
+          <ul id="mixFindings"></ul>
+          <p>
+            This automatic check can flag likely problems. Only you can judge
+            whether the vocals, instruments and feel are right.
+          </p>
+        </section>
+        <section id="songFades" hidden>
+          <h2>Song fades</h2>
+          <p>
+            Choose how slowly the song starts and ends. Click the wave to
+            listen. The original file stays unchanged.
+          </p>
+          <canvas
+            id="songWave"
+            width="1200"
+            height="120"
+            aria-label="Song waveform with fades"
+          ></canvas>
+          <div class="masterRow fades">
+            <label
+              >Fade in (seconds)
+              <input id="songIn" type="number" min="0" step="any" value="0"
+            /></label>
+            <button id="songHearIn">▶ Start</button>
+            <label
+              >Fade out (seconds)
+              <input id="songOut" type="number" min="0" step="any" value="0"
+            /></label>
+            <button id="songHearOut">▶ Ending</button>
+            <button id="songClear">Clear fades</button>
+          </div>
         </section>
         <section id="coach">
           <h2>Mastering assistant</h2>

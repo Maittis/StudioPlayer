@@ -1,3 +1,4 @@
+import { connectClip, fadeOutput } from "./fades.js";
 import { characterDefaults } from "./signature.js";
 import { finish, finishingDefaults } from "./finishing.js";
 import { wav, finishOutput } from "./delivery.js";
@@ -90,8 +91,7 @@ export function render(tracks, master, seconds, rate = 44100) {
       continue;
     const s = c.createBufferSource();
     s.buffer = t.buffer;
-    s.connect(strip(c, t, bus.input).input);
-    s.start(t.start);
+    connectClip(c, s, t, strip(c, t, bus.input).input, t.start);
   }
   const snapshot = { ...master };
   return c.startRendering().then((buffer) => {
@@ -104,6 +104,7 @@ export function render(tracks, master, seconds, rate = 44100) {
     finish(buffer, snapshot);
     buffer.rackMeters = processMaster(buffer, snapshot);
     finishOutput(buffer, snapshot);
+    fadeOutput(buffer, snapshot);
     return buffer;
   });
 }

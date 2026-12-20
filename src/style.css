@@ -1544,3 +1544,50 @@ body:has(#exportReady:not([hidden])) {
 dialog p {
   font: 14px/1.5 system-ui;
 }
+#lab #mixCheck,
+#lab #songFades {
+  margin-bottom: 16px;
+}
+#mixVerdict {
+  font-size: 20px;
+  color: var(--green);
+}
+#mixVerdict[data-state="warn"] {
+  color: #ff9f92;
+}
+#mixVerdict[data-state="listen"] {
+  color: #ffd485;
+}
+#mixFindings {
+  list-style: none;
+  padding: 0;
+}
+#mixFindings li {
+  padding: 10px 0;
+  border-top: 1px solid #353740;
+  line-height: 1.6;
+}
+#mixFindings button {
+  margin-right: 12px;
+  color: var(--green);
+}
+#songWave {
+  width: 100%;
+  height: 110px;
+  background: #0d121a;
+  cursor: crosshair;
+  border-radius: 8px;
+  margin-bottom: 12px;
+}
+.fades input {
+  width: 80px;
+  background: #10141a;
+}
+#clipFades .fades {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#clipFades h3 {
+  margin: 0 0 10px;
+}

@@ -128,7 +128,7 @@ export function diagnose(buffer, source) {
         " Hz with a −30 dB threshold and up to 3 dB reduction. Cymbals can also trigger it.",
     );
   }
-  return { profile, plan, notes, hits: hits.filter((h) => h.count) };
+  return { frames, profile, plan, notes, hits: hits.filter((h) => h.count) };
 }
 export function coachUI(result, apply) {
   const $ = (id) => document.getElementById(id);

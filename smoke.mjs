@@ -145,6 +145,15 @@ try {
       document.getElementById("sourceName").textContent === "Mix.wav" &&
       document.querySelector("#original").duration > 8,
   );
+  await page.waitForFunction(
+    () =>
+      document.querySelector("#mixVerdict").textContent !==
+      "Checking your song…",
+  );
+  assert.match(
+    await page.textContent("#mixVerdict"),
+    /Ready to try|Listen to|Revisit/,
+  );
   await page.click("#useProject");
   await page.waitForFunction(() =>
     document.getElementById("sourceName").textContent.includes("Project mix"),
@@ -468,6 +477,33 @@ try {
     buffer,
   });
   await page.waitForSelector(".wave");
+  await page.fill("#clipIn", "1");
+  await page.press("#clipIn", "Tab");
+  await page.click("#jump");
+  await page.fill("#songOut", "1");
+  await page.press("#songOut", "Tab");
+  await page.click("#songHearOut");
+  await page.waitForFunction(() =>
+    document.querySelector("#play").textContent.includes("Pause"),
+  );
+  await page.click("#halt");
+  await page.click("#finishMaster");
+  const faded = await fs.readFile(await file("wav"));
+  const rmsAt = (start) => {
+    let power = 0;
+    for (let i = start; i < start + 4410; i++)
+      power += faded.readInt16LE(44 + i * 4) ** 2;
+    return Math.sqrt(power / 4410);
+  };
+  assert.ok(
+    rmsAt(88200) > 1000 &&
+      rmsAt(0) < rmsAt(88200) * 0.12 &&
+      rmsAt(171990) < rmsAt(88200) * 0.12,
+  );
+  await page.click("#songClear");
+  await page.click("#arrange");
+  assert.equal(await page.inputValue("#clipIn"), "1");
+  await page.click("#clipClear");
   await page.click("#jump");
   assert.equal(
     await page.locator("#signature #cleanup #clean input").count(),
