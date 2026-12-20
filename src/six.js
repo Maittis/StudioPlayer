@@ -26,10 +26,48 @@ export function six(rate) {
   const left = new Float64Array(5),
     right = new Float64Array(5),
     min = new Float64Array(6).fill(1);
-  let bands;
+  let bands,
+    keyed,
+    bassL = 0,
+    bassR = 0,
+    envelope = 0;
+  const attack = 1 - Math.exp(-1 / (rate * 0.005)),
+    release = 1 - Math.exp(-1 / (rate * 0.14));
+  // One stereo biquad per enabled band. Mix the rejected signal back in
+  // proportion to the requested depth, optionally keyed by sub + bass.
+  function cleanup(cfg, previous) {
+    if (!cfg?.enabled) return null;
+    const hz = Math.min(rate * 0.49, Math.max(20, cfg.hz));
+    const angle = (2 * Math.PI * hz) / rate,
+      cos = Math.cos(angle);
+    const bell = cfg.mode === "notch";
+    const highpass = cfg.mode === "lowCut";
+    const q = bell
+      ? Math.max(0.25, Math.min(100, hz / cfg.width))
+      : Math.SQRT1_2;
+    const alpha = Math.sin(angle) / (2 * q),
+      norm = 1 / (1 + alpha);
+    const b0 = norm * (bell ? 1 : (1 + (highpass ? cos : -cos)) / 2);
+    const b1 = bell ? -2 * cos * norm : (highpass ? -2 : 2) * b0;
+    const a1 = -2 * cos * norm,
+      a2 = (1 - alpha) * norm;
+    const state = previous?.state ?? new Float64Array(4);
+    return {
+      state,
+      depth: 1 - 10 ** (-cfg.depth / 20),
+      trigger: cfg.keyed ? 10 ** (cfg.threshold / 20) : 0,
+      filter(x, j) {
+        const y = b0 * x + state[j];
+        state[j] = b1 * x - a1 * y + state[j + 1];
+        state[j + 1] = b0 * x - a2 * y;
+        return y;
+      },
+    };
+  }
   function configure(s) {
     if (!s.multi) {
       bands = null;
+      bassL = bassR = envelope = 0;
       left.fill(0);
       right.fill(0);
       return;
@@ -41,6 +79,7 @@ export function six(rate) {
       const w = Math.tan(Math.PI * Math.min(0.49, s["split" + i] / rate));
       return {
         k: i === 5 ? 1 : w / (1 + w),
+        clean: cleanup(s["cleanBand" + i], bands?.[i].clean),
         env: bands?.[i].env ?? 0,
         attack: 1 - Math.exp(-1000 / (rate * s["attackBand" + i])),
         release: 1 - Math.exp(-1000 / (rate * s["releaseBand" + i])),
@@ -52,6 +91,8 @@ export function six(rate) {
         silent: s["muteBand" + i] || (solo && !s["soloBand" + i]),
       };
     });
+    keyed = bands.some((b) => b.clean?.trigger);
+    if (!keyed) bassL = bassR = envelope = 0;
   }
   function process(l, r, L, R, start = 0, end = l.length) {
     if (!bands) {
@@ -79,10 +120,33 @@ export function six(rate) {
           left[i] = lo + dl;
           right[i] = ro + dr;
         }
-        const a = lo - prevL,
+        // The second crossover already contains the sum of sub and bass.
+        // A second low pass reduces false triggering by higher harmonics.
+        if (keyed && i === 1) {
+          const dl = b.k * (lo - bassL),
+            dr = b.k * (ro - bassR);
+          const level = Math.max(Math.abs(bassL + dl), Math.abs(bassR + dr));
+          bassL += 2 * dl;
+          bassR += 2 * dr;
+          envelope +=
+            (level - envelope) * (level > envelope ? attack : release);
+        }
+        let a = lo - prevL,
           c = ro - prevR;
         prevL = lo;
         prevR = ro;
+        const cut = b.clean;
+        if (cut) {
+          // Run even when bypassed so re-enabling has a warm filter state.
+          const amount = b.bypass
+            ? 0
+            : cut.depth *
+              (cut.trigger
+                ? Math.min(1, Math.max(0, envelope / cut.trigger - 1))
+                : 1);
+          a += amount * (cut.filter(a, 0) - a);
+          c += amount * (cut.filter(c, 2) - c);
+        }
         const peak = Math.max(Math.abs(a), Math.abs(c));
         b.env += (peak - b.env) * (peak > b.env ? b.attack : b.release);
         if (b.silent) continue;

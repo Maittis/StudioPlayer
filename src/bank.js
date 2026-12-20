@@ -78,9 +78,99 @@ export function bankUI(bank, s, apply, sync, play) {
       row.append(b);
     }
     panel.lastChild.before(row);
+    bandCleanup(panel, i, f, s, apply);
     bank.append(panel);
   });
 }
+// The editor lives beside each band's controls. Settings are replaced as a
+// unit so undo and saved projects never share mutable filter parameters.
+function bandCleanup(panel, i, f, s, apply) {
+  const key = "cleanBand" + i,
+    name = names[i],
+    bypass = "bypassBand" + i;
+  const defaults = {
+    enabled: false,
+    mode: i ? "lowCut" : "highCut",
+    hz: f[i - 1] ?? f[0],
+    width: 60,
+    depth: 12,
+    keyed: false,
+    threshold: -24,
+  };
+  const cfg = s[key] ?? defaults;
+  const box = document.createElement("div");
+  box.className = "bandClean";
+  box.id = key;
+  box.innerHTML = `<button class="openClean"></button>
+    <div hidden>
+      <div class="switches"><button class="enableCut"></button><button class="resetCut">Reset</button></div>
+      <label>Filter<select data-param="mode"><option value="lowCut">Cut below</option><option value="highCut">Cut above</option><option value="notch">Notch</option></select></label>
+      <label>Frequency Hz<input data-param="hz" type="number" min="20" max="20000" required></label>
+      <label>Width Hz<input data-param="width" type="number" min="1" max="10000" required></label>
+      <label>Depth dB<input data-param="depth" type="number" min="0" max="60" step=".5" required></label>
+      <label>Bass trigger<input data-param="keyed" type="checkbox"></label>
+      <label>Trigger dBFS<input data-param="threshold" type="number" min="-60" max="0" required></label>
+      <small></small>
+    </div>`;
+  const open = box.firstChild,
+    controls = box.lastElementChild;
+  const enabled = cfg.enabled && !s[bypass] && s.multi;
+  open.textContent = enabled
+    ? "Clean · " + cfg.hz + " Hz"
+    : cfg.enabled
+      ? "Clean · Bypassed"
+      : "Clean";
+  open.setAttribute("aria-label", name + " Clean");
+  function expand(value) {
+    open.setAttribute("aria-expanded", value);
+    controls.hidden = !value;
+  }
+  expand(
+    document.getElementById(key)?.firstChild.getAttribute("aria-expanded") ===
+      "true",
+  );
+  open.onclick = () => expand(controls.hidden);
+  const toggle = box.querySelector(".enableCut");
+  toggle.textContent = enabled ? "On" : "Enable";
+  toggle.setAttribute("aria-pressed", enabled);
+  function commit(next) {
+    const patch = { [key]: next };
+    if (next?.enabled) Object.assign(patch, { multi: true, [bypass]: false });
+    apply(patch, name + " cleanup updated");
+  }
+  toggle.onclick = () => commit({ ...cfg, enabled: !enabled });
+  box.querySelector(".resetCut").onclick = () => commit(null);
+  for (const input of box.querySelectorAll("[data-param]")) {
+    const id = input.dataset.param;
+    const check = input.type === "checkbox";
+    input.setAttribute(
+      "aria-label",
+      name + " " + input.parentNode.firstChild.textContent,
+    );
+    if (check) input.checked = cfg[id];
+    else input.value = cfg[id];
+    input.parentNode.hidden =
+      (id === "width" && cfg.mode !== "notch") ||
+      (id === "threshold" && !cfg.keyed);
+    input.onchange = () => {
+      if (!input.reportValidity()) {
+        input.value = cfg[id];
+        return;
+      }
+      const value = check
+        ? input.checked
+        : id === "mode"
+          ? input.value
+          : +input.value;
+      commit({ ...cfg, [id]: value, enabled: true });
+    };
+  }
+  box.querySelector("small").textContent = cfg.keyed
+    ? "Follows bass below " + f[1] + " Hz. Full cut 6 dB above trigger."
+    : "Edits enable cleanup. Bass trigger limits the cut to strong low end.";
+  panel.append(box);
+}
+
 const n = 4096,
   fft = transform(n),
   re = new Float64Array(n),

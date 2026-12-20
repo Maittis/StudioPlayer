@@ -339,3 +339,91 @@ test("quality checks identify clipped peaks and short phase cancellation", () =>
   );
   assert.match(scanQuality(sine(440)), /No clipping or phase flags/);
 });
+
+const bandCut = {
+  enabled: true,
+  mode: "notch",
+  hz: 500,
+  width: 80,
+  depth: 18,
+  keyed: false,
+  threshold: -24,
+};
+function bandTest(buffer, config, frames = 128) {
+  const dsp = six(buffer.sampleRate);
+  const settings = { ...finishingDefaults(), multi: true, ...config };
+  for (let i = 0; i < 6; i++) settings["ratio" + i] = 1;
+  dsp.configure(settings);
+  const l = buffer.getChannelData(0),
+    r = buffer.getChannelData(1);
+  for (let n = 0; n < l.length; n += frames)
+    dsp.process(l, r, l, r, n, Math.min(l.length, n + frames));
+  return buffer;
+}
+function amplitudeAt(b, hz) {
+  const x = b.getChannelData(0);
+  let real = 0,
+    imag = 0;
+  for (let i = 24000; i < 48000; i++) {
+    const phase = (2 * Math.PI * i * hz) / 48000;
+    real += x[i] * Math.cos(phase);
+    imag += x[i] * Math.sin(phase);
+  }
+  return Math.hypot(real, imag) / 12000;
+}
+test("Band cleanup targets only the chosen band and bypass restores the input", () => {
+  const gain = (hz, mode, opts = {}) => {
+    const base = { soloBand2: true, ...opts };
+    const dry = bandTest(sine(hz), base);
+    const wet = bandTest(sine(hz), {
+      ...base,
+      cleanBand2: { ...bandCut, mode },
+    });
+    return 20 * Math.log10(amplitudeAt(wet, hz) / amplitudeAt(dry, hz));
+  };
+  assert.ok(Math.abs(gain(500, "notch") + 18) < 0.01);
+  assert.ok(Math.abs(gain(500, "notch", { bypassBand2: true })) < 0.001);
+  assert.ok(
+    Math.abs(gain(500, "notch", { soloBand2: false, soloBand1: true })) < 0.001,
+  );
+  assert.ok(gain(50, "lowCut") < -16);
+  assert.ok(gain(5000, "highCut") < -16);
+  assert.ok(Math.abs(gain(800, "notch")) < 0.2);
+});
+test("Bass trigger attenuates a mid harmonic during strong bass and preserves quiet passages", () => {
+  const cfg = { soloBand2: true, cleanBand2: { ...bandCut, keyed: true } };
+  for (const bass of [0.01, 0.6]) {
+    const song = () =>
+      signal(
+        (i) =>
+          bass * Math.sin((i * 2 * Math.PI * 75) / 48000) +
+          0.06 * Math.sin((i * 2 * Math.PI * 500) / 48000),
+      );
+    const wet = bandTest(song(), cfg),
+      dry = bandTest(song(), { soloBand2: true });
+    const db = 20 * Math.log10(amplitudeAt(wet, 500) / amplitudeAt(dry, 500));
+    assert.ok(bass < 0.1 ? Math.abs(db) < 0.01 : db < -17, String(db));
+  }
+});
+test("All six cleanup filters agree in streamed blocks and offline renders", () => {
+  const cfg = { ...finishingDefaults(), multi: true };
+  for (let i = 0; i < 6; i++) {
+    cfg["ratio" + i] = 1;
+    cfg["cleanBand" + i] = {
+      ...bandCut,
+      mode: ["notch", "lowCut", "highCut"][i % 3],
+      hz: [40, 70, 600, 1900, 4600, 15000][i],
+      keyed: i % 2 === 1,
+    };
+  }
+  const song = () =>
+    signal(
+      (i, c) =>
+        0.4 * Math.sin(i * 0.012) + 0.15 * Math.cos(i * (c ? 0.5 : 0.27)),
+    );
+  const live = bandTest(song(), cfg),
+    file = song();
+  finish(file, cfg);
+  for (let i = 0; i < 2; i++)
+    assert.deepEqual(file.getChannelData(i), live.getChannelData(i));
+});

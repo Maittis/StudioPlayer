@@ -229,6 +229,24 @@ try {
   );
   await page.getByRole("button", { name: "Bass Solo", exact: true }).click();
   await page.click("#clearBand");
+  assert.equal(await page.locator(".openClean").count(), 6);
+  await page.click("#cleanBand2 .openClean");
+  await page.selectOption("#cleanBand2 select", "notch");
+  await page.fill("#cleanBand2 [data-param=hz]", "420");
+  await page.press("#cleanBand2 [data-param=hz]", "Tab");
+  await page.check("#cleanBand2 [data-param=keyed]");
+  assert.equal(
+    await page.inputValue("#cleanBand2 [data-param=threshold]"),
+    "-24",
+  );
+  assert.match(await page.textContent("#cleanBand2 .openClean"), /420 Hz/);
+  await page.click("#cleanBand2 .enableCut");
+  assert.equal(
+    await page.getAttribute("#cleanBand2 .enableCut", "aria-pressed"),
+    "false",
+  );
+  await page.click("#cleanBand2 .resetCut");
+  await page.click("#cleanBand2 .openClean");
   await page.click("#listenBank");
   await page.click("#home");
   await page.click("#stage-resonance summary");

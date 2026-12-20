@@ -6,7 +6,7 @@ export const stages = [
   [
     "multi",
     "Multiband compression",
-    "Solo and mute affect live monitoring only. Bypass also applies to exports.",
+    "Solo a band to listen, then open Clean to cut spill or ringing before compression. Solo and mute are for monitoring only. Bypass also skips cleanup on export.",
     [
       ...names.flatMap((band, i) => [
         [
@@ -84,7 +84,10 @@ export function finishingDefaults() {
     for (const [id, , , , , value] of controls) settings[id] = value;
   }
   splits.forEach((hz, i) => (settings["split" + i] = hz));
-  names.forEach((_, i) => (settings["bypassBand" + i] = false));
+  names.forEach((_, i) => {
+    settings["bypassBand" + i] = false;
+    settings["cleanBand" + i] = null;
+  });
   return settings;
 }
 export function toneFactory(rate) {

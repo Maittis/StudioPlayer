@@ -1422,3 +1422,49 @@ dialog {
 #clean input {
   min-width: 0;
 }
+#lab #proTools .bandClean button {
+  font-size: 12px;
+  padding: 6px 10px;
+  margin-top: 6px;
+}
+#proTools .bandClean .openClean {
+  width: 95%;
+  color: var(--ink);
+}
+.openClean::after {
+  content: " ▾";
+}
+.openClean[aria-expanded="true"]::after {
+  content: " ▴";
+}
+.bandClean > div {
+  background: #0d1219;
+  padding: 6px;
+  margin: 4px 0;
+  border-radius: 6px;
+}
+#lab #proTools .bandClean label:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  font: 12px system-ui;
+  padding: 5px 2px;
+  color: #dfe5ed;
+}
+.bandClean [hidden] {
+  display: none !important;
+}
+#lab .bandClean input[type="number"],
+#lab .bandClean select {
+  width: 82px;
+  padding: 6px 3px;
+  font-size: 12px;
+}
+.bandClean small {
+  background: transparent;
+  display: block;
+  color: #c5ccd6;
+  font: 11px/1.5 system-ui;
+  padding: 6px;
+}

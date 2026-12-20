@@ -919,7 +919,9 @@ function finishingUI() {
       );
     for (const [id, title, min, max, step] of fields) {
       slider(
-        key === "multi" ? bank.children[+id.at(-1)].lastChild : bank,
+        key === "multi"
+          ? bank.children[+id.at(-1)].querySelector(".dialRow")
+          : bank,
         master,
         id,
         title,
