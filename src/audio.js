@@ -1,6 +1,6 @@
 import { characterDefaults } from "./signature.js";
 import { finish, finishingDefaults } from "./finishing.js";
-import { wav, limitPeaks } from "./delivery.js";
+import { wav, finishOutput } from "./delivery.js";
 import { rackDefaults, processMaster } from "./plugins.js";
 import { corrections, correctionStage, latency } from "./reference.js";
 import { outputStage, masteringDefaults } from "./mastering.js";
@@ -59,6 +59,7 @@ export const masterDefaults = () => ({
   ...rackDefaults(),
   ...finishingDefaults(),
   ...characterDefaults(),
+  finalGain: 0,
   tpFactor: 4,
   shapeFactor: 1,
   tpCeiling: -1,
@@ -102,14 +103,7 @@ export function render(tracks, master, seconds, rate = 44100) {
     }
     finish(buffer, snapshot);
     buffer.rackMeters = processMaster(buffer, snapshot);
-    if (snapshot.tpEnabled)
-      buffer.tpReduction = limitPeaks(
-        buffer,
-        snapshot.tpCeiling,
-        snapshot.tpLook,
-        snapshot.tpRelease,
-        snapshot.tpFactor,
-      );
+    finishOutput(buffer, snapshot);
     return buffer;
   });
 }
@@ -178,20 +172,24 @@ export function tune(c, b) {
     y[i] = weights[i] ? y[i] / weights[i] : a[i];
   return out;
 }
-export function encode(b, format, bits = 16, dither = false) {
+export function encode(b, format, bits = 16, dither = false, mp3Gain = 1) {
   if (format === "wav") return wav(b, bits, dither);
-  const channels = [0, 1].map((i) =>
-    Int16Array.from(b.getChannelData(i), (v) =>
-      Math.round(clamp(v, 1) * 32767),
-    ),
-  );
+  const channels = [b.getChannelData(0), b.getChannelData(1)];
+  const pcm = [new Int16Array(1152), new Int16Array(1152)];
   if (format === "mp3") {
     const enc = new Mp3Encoder(2, b.sampleRate, 192),
       chunks = [];
-    for (let i = 0; i < b.length; i += 1152)
+    for (let i = 0; i < b.length; i += 1152) {
+      const count = Math.min(b.length - i, 1152);
+      for (let ch = 0; ch < 2; ch++)
+        for (let j = 0; j < count; j++)
+          pcm[ch][j] = Math.round(
+            clamp(channels[ch][i + j] * mp3Gain, 1) * 32767,
+          );
       chunks.push(
-        enc.encodeBuffer(...channels.map((a) => a.subarray(i, i + 1152))),
+        enc.encodeBuffer(pcm[0].subarray(0, count), pcm[1].subarray(0, count)),
       );
+    }
     return new Blob([...chunks, enc.flush()], { type: "audio/mpeg" });
   }
   throw Error("Unsupported audio format");

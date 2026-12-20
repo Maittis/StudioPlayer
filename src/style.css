@@ -1497,3 +1497,50 @@ dialog {
 #balanceGuard[hidden] {
   display: none;
 }
+#loudPanel label,
+dialog label:has(#exportGain) {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+#loudPanel h3 {
+  margin: 0 0 12px;
+}
+#loudPanel input,
+#exportGain {
+  flex: 1;
+  min-width: 80px;
+  accent-color: var(--green);
+}
+#loudPanel .masterRow {
+  margin-top: 12px;
+}
+#gainReport,
+#exportStatus,
+#gainRead,
+#exportGainRead {
+  color: var(--green);
+  font: 600 14px/1.5 system-ui;
+}
+#exportReady:not([hidden]) {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 5px;
+}
+#exportReady button,
+#exportReady a {
+  padding: 7px 10px;
+  font-size: 12px;
+}
+#exportReady a {
+  color: #102a24;
+}
+body:has(#exportReady:not([hidden])) {
+  padding-bottom: 145px;
+}
+dialog p {
+  font: 14px/1.5 system-ui;
+}

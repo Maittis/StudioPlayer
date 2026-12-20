@@ -73,6 +73,10 @@ try {
   assert.equal(await page.inputValue("#plug-limitDb"), "-6");
   await page.click("#finishMaster");
   const limited = await fs.readFile(await file("wav"));
+  assert.ok(await page.isVisible("#downloadReady"));
+  const second = await fs.readFile(await file("downloadReady"));
+  assert.deepEqual(second, limited);
+  await page.click("#dismissFile");
   let rackPeak = 0;
   for (let i = 44; i < limited.length; i += 2)
     rackPeak = Math.max(rackPeak, Math.abs(limited.readInt16LE(i)) / 32767);
@@ -587,6 +591,54 @@ try {
   );
   assert.ok(gains[0] < -60 && gains[1] < -50 && gains[3] < -65);
   assert.ok(Math.abs(gains[2] + 6) < 0.2 && Math.abs(gains[4]) < 0.2);
+  await page.click("#resetMaster");
+  await page.fill("#finalGain", "9");
+  await page.click("#gainCheck");
+  await page.waitForFunction(() =>
+    document
+      .querySelector("#gainReport")
+      .textContent.includes("peak reduction"),
+  );
+  await page.click("#gainExport");
+  assert.equal(await page.inputValue("#exportGain"), "9");
+  const loud = await fs.readFile(await file("wav"));
+  let loudPeak = 0;
+  for (let i = 44; i < loud.length; i += 2)
+    loudPeak = Math.max(loudPeak, Math.abs(loud.readInt16LE(i)) / 32767);
+  assert.ok(loudPeak > 0.7 && loudPeak < 0.872);
+  // A blocked automatic save must still leave a user-clickable file.
+  await page.evaluate(() => {
+    document.addEventListener(
+      "click",
+      function block(e) {
+        if (!e.isTrusted && e.target.id === "downloadReady") {
+          e.preventDefault();
+          document.removeEventListener("click", block, true);
+        }
+      },
+      true,
+    );
+  });
+  await page.click("#gainExport");
+  await page.click("#mp3");
+  await page.waitForSelector(
+    '#downloadReady[download="studio-mix.mp3"]:visible',
+  );
+  const protectedMp3 = await fs.readFile(await file("downloadReady"));
+  const decodedPeak = await page.evaluate(async (encoded) => {
+    const pcm = await new OfflineAudioContext(2, 1, 44100).decodeAudioData(
+      Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0)).buffer,
+    );
+    return Math.max(
+      ...[0, 1].map((ch) =>
+        pcm
+          .getChannelData(ch)
+          .reduce((peak, v) => Math.max(peak, Math.abs(v)), 0),
+      ),
+    );
+  }, protectedMp3.toString("base64"));
+  assert.ok(decodedPeak > 0.1 && decodedPeak < 0.873, String(decodedPeak));
+  await page.click("#gainReset");
   await page.setViewportSize({ width: 375, height: 812 });
   assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
   if (process.env.CHECK_DOWNLOADS) {

@@ -30,7 +30,7 @@ Section
   WriteRegStr HKCU "${APPKEY}" "DisplayName" "Studio Player Pro"
   WriteRegStr HKCU "${APPKEY}" "DisplayIcon" "$INSTDIR\StudioPlayer.exe"
   WriteRegStr HKCU "${APPKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
-  WriteRegStr HKCU "${APPKEY}" "DisplayVersion" "1.0.6"
+  WriteRegStr HKCU "${APPKEY}" "DisplayVersion" "1.0.7"
 SectionEnd
 Section "Uninstall"
   Delete "$SMPROGRAMS\Studio Player Pro.lnk"

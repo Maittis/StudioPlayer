@@ -9,7 +9,9 @@ export function liveLimit(rate, s, kernel) {
     b = new Float32Array(size * 2),
     q = new Float64Array(size),
     time = new Float64Array(size);
-  const ceiling = 10 ** (s.tpCeiling / 20),
+  const ceiling =
+      10 **
+      ((s.finalGain > 0 ? Math.min(-1.2, s.tpCeiling) : s.tpCeiling) / 20),
     release = Math.exp(-1000 / (rate * s.tpRelease));
   let head = 0,
     tail = 0,
@@ -59,6 +61,9 @@ export function monitorChain(
   meter,
   makeCharacter,
 ) {
+  let gain = 1,
+    targetGain = 1;
+  const smoothing = 1 - Math.exp(-1 / (rate * 0.01));
   let tone = makeCharacter?.(rate);
   let qc = meter(rate);
   let rack = makeRack(rate),
@@ -107,6 +112,8 @@ export function monitorChain(
   }
   return {
     configure(s) {
+      targetGain = 10 ** (Math.min(12, Math.max(0, s.finalGain || 0)) / 20);
+      if (!settings || s.playId !== settings.playId) gain = targetGain;
       if (s.playId !== settings?.playId) {
         qc = meter(rate);
         tone = makeCharacter?.(rate);
@@ -129,13 +136,14 @@ export function monitorChain(
       }
       const key = [
         s.tpEnabled,
+        s.finalGain > 0,
         s.tpFactor,
         s.tpLook,
         s.tpCeiling,
         s.tpRelease,
       ].join();
       if (key !== signature) {
-        tp = s.tpEnabled && limit(rate, s, kernel);
+        tp = (s.tpEnabled || s.finalGain > 0) && limit(rate, s, kernel);
         signature = key;
       }
       settings = s;
@@ -152,6 +160,13 @@ export function monitorChain(
       }
       tone?.process(L, R);
       rack.process(L, R, L, R);
+      if (targetGain === 1) gain = 1;
+      else
+        for (let i = 0; i < L.length; i++) {
+          gain += (targetGain - gain) * smoothing;
+          L[i] *= gain;
+          R[i] *= gain;
+        }
       if (tp) tp(L, R);
       qc.add(L, R);
     },

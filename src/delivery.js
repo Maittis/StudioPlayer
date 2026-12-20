@@ -133,6 +133,27 @@ export function limitPeaks(
   return 20 * Math.log10(before / limit / trim);
 }
 
+// Raise level only after all tone and dynamics processing. The final
+// limiter remains mandatory while boosting, even if its manual switch is off.
+export function finishOutput(buffer, s) {
+  const boost = Math.min(12, Math.max(0, s.finalGain || 0));
+  if (boost) {
+    const gain = 10 ** (boost / 20);
+    for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
+      const samples = buffer.getChannelData(ch);
+      for (let i = 0; i < samples.length; i++) samples[i] *= gain;
+    }
+  }
+  if (boost || s.tpEnabled)
+    buffer.tpReduction = limitPeaks(
+      buffer,
+      boost ? Math.min(-1.2, s.tpCeiling) : s.tpCeiling,
+      s.tpLook,
+      s.tpRelease,
+      s.tpFactor,
+    );
+}
+
 export function wav(buffer, bits = 16, dither = false, random = Math.random) {
   if (![16, 24, 32].includes(bits)) throw Error("Unsupported WAV depth");
   const bytes = bits / 8,

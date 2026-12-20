@@ -1,4 +1,4 @@
-import { limitPeaks } from "./delivery.js";
+import { limitPeaks, truePeak } from "./delivery.js";
 import {
   units,
   balanceFields,
@@ -37,7 +37,7 @@ import { cleanDefaults, frequencies, fingerprint, fit } from "./reference.js";
 import { adaptiveGain, styles, measure } from "./mastering.js";
 import { masterBus, masterDefaults } from "./audio.js";
 let livePreset = null,
-  adaptiveExport = null;
+  renderCache = null;
 let playId = 0,
   bypass = false,
   revision = 0;
@@ -117,6 +117,7 @@ function stop() {
     s.route.disconnect();
   }
   sources = [];
+  $("gainListen").textContent = "Play live";
   $("play").textContent = "▶ Play";
 }
 function seek(pos) {
@@ -140,6 +141,7 @@ function play() {
   playId++;
   $("liveCheck").textContent = "";
   playing = true;
+  $("gainListen").textContent = "Pause";
   $("play").textContent = "Ⅱ Pause";
   for (const t of tracks) {
     if (t.start + t.buffer.duration <= offset) continue;
@@ -1174,12 +1176,14 @@ function signatureUI() {
         input.addEventListener("input", () => {
           $(id).value = input.value;
           showBalance();
+          syncGain();
         });
     }
     rack.append(card);
   }
 }
 function refreshMaster() {
+  syncGain();
   signatureUI();
   visual.sync();
   finishingUI();
@@ -1224,7 +1228,8 @@ function refreshMaster() {
   update();
 }
 function invalidate() {
-  adaptiveExport = null;
+  $("gainReport").textContent = "";
+  renderCache = null;
   if (livePreset) stop();
   $("fixStatus").textContent = "";
   if (masterProfile && !runningProfile) previewProfile();
@@ -1437,6 +1442,16 @@ function rendered(buffer, stats) {
   renderMeters = buffer.rackMeters;
   meterRack(renderMeters);
   masterProfile = fingerprint(buffer, stats);
+  renderCache = { mix: buffer, key: exportKey() };
+  $("gainReport").textContent =
+    masterProfile.lufs.toFixed(1) +
+    " LUFS · " +
+    masterProfile.peak.toFixed(1) +
+    " dBFS sample peak" +
+    (buffer.tpReduction != null
+      ? " · " + buffer.tpReduction.toFixed(1) + " dB peak reduction"
+      : "") +
+    (buffer.tpReduction > 3 ? " · Try less boost to preserve punch." : "");
   previewAudio("result", buffer);
   $("renderInfo").textContent =
     masterProfile.lufs.toFixed(1) +
@@ -1736,7 +1751,7 @@ async function analyze(normalize, adaptivePass = false) {
     }
     if (normalize) applyMaster(settings, "Target processing complete");
     rendered(mix, stats);
-    if (adaptivePass) adaptiveExport = { mix, key: exportKey() };
+
     const error = Math.abs(settings.target - stats.lufs);
     displayStats(
       stats,
@@ -2103,37 +2118,230 @@ function exportKey() {
   ]);
 }
 const modal = document.querySelector("dialog");
-$("exportBtn").onclick = () => modal.showModal();
+let exporting = false,
+  readyFile;
+function releaseFile() {
+  if (readyFile) URL.revokeObjectURL($("downloadReady").href);
+  readyFile = null;
+  $("downloadReady").removeAttribute("href");
+  $("exportReady").hidden = true;
+}
+$("dismissFile").onclick = releaseFile;
+$("saveAs").onclick = async () => {
+  const file = readyFile;
+  if (!file) return;
+  try {
+    const handle = await window.showSaveFilePicker({
+      suggestedName: file.name,
+    });
+    const stream = await handle.createWritable();
+    await stream.write(file.blob);
+    await stream.close();
+    msg("Saved " + handle.name);
+  } catch (e) {
+    msg(
+      e.name === "AbortError"
+        ? "Save canceled. Your file is still ready."
+        : "Save failed. Use Download instead. " + e.message,
+    );
+  }
+};
+function syncGain() {
+  const value = master.finalGain || 0;
+  const hint =
+    value > 0
+      ? "Final limiter active · " +
+        Math.min(-1.2, master.tpCeiling) +
+        " dBTP ceiling. Reduce boost if the sound pumps or loses punch."
+      : "Start with +1 or +2 dB. Boost adds true peak protection after all processors.";
+  for (const id of ["finalGain", "exportGain"]) $(id).value = value;
+  for (const id of ["gainRead", "exportGainRead"])
+    $(id).textContent = (value ? "+" : "") + value.toFixed(1) + " dB";
+  $("gainHint").textContent = $("exportHint").textContent = hint;
+}
+function changeGain(value) {
+  master.finalGain = value;
+  bypass = false;
+  invalidate();
+  syncGain();
+  update();
+}
+for (const id of ["finalGain", "exportGain"]) {
+  $(id).onpointerdown = () => {
+    undo = { ...master };
+    $("undoMaster").disabled = false;
+  };
+  $(id).oninput = () => changeGain(+$(id).value);
+}
+$("gainReset").onclick = () =>
+  applyMaster({ finalGain: 0 }, "Final boost reset");
+$("gainListen").onclick = () => (playing ? stop() : play());
+$("gainCheck").onclick = async () => {
+  const version = revision;
+  $("gainCheck").disabled = true;
+  $("gainReport").textContent = "Checking full mix…";
+  try {
+    await analyze(false);
+    if (version === revision && !masterProfile)
+      $("gainReport").textContent = $("report").textContent;
+  } finally {
+    $("gainCheck").disabled = false;
+  }
+};
+$("gainExport").onclick = () => $("exportBtn").click();
+$("exportBtn").onclick = () => {
+  syncGain();
+  $("exportStatus").textContent = livePreset
+    ? "Live preset preview only. Apply & render the preset first to include it."
+    : "";
+  modal.showModal();
+};
 $("cancel").onclick = () => modal.close();
+modal.oncancel = (e) => {
+  if (exporting) e.preventDefault();
+};
+const stageMessage = async (text) => {
+  $("exportStatus").textContent = text;
+  await new Promise((resolve) => setTimeout(resolve, 30));
+};
 for (const format of ["wav", "mp3"])
   $(format).onclick = async () => {
-    modal.close();
-    if (!tracks.length) return msg("Add audio first");
-    msg("Rendering " + format + "…");
-    const bits = format === "wav" ? +$("bits").value : 16,
-      dither = $("dither").checked;
-    const rate = format === "wav" ? +$("rate").value : 44100;
-    const mix =
-      adaptiveExport?.mix.sampleRate === rate &&
-      adaptiveExport.key === exportKey()
-        ? adaptiveExport.mix
-        : await render(tracks, master, length(), rate);
-    const clipped = [0, 1].some((i) =>
-      mix.getChannelData(i).some((v) => Math.abs(v) > 1),
-    );
-    if (
-      bits !== 32 &&
-      clipped &&
-      !confirm("Mix exceeds 0 dBFS. Export with clipping?")
-    )
-      return msg("Lower master gain and export again");
-    msg("Rendered " + format);
-    const file = encode(mix, format, bits, dither);
-    if (reference) {
-      const exported = await decode(file);
-      compareReference(measure(exported), format.toUpperCase() + " export");
+    if (exporting) return;
+    if (!tracks.length) {
+      $("exportStatus").textContent = "Add audio before exporting.";
+      return;
     }
-    await download(file, "studio-mix." + format);
+    exporting = true;
+    const controls = Array.from(
+      modal.querySelectorAll("button,input,select"),
+    ).filter((el) => !el.disabled);
+    controls.forEach((el) => (el.disabled = true));
+    const name = "studio-mix." + format;
+    try {
+      listenOff();
+      stop();
+      const bits = format === "wav" ? +$("bits").value : 16;
+      const rate = format === "wav" ? +$("rate").value : 44100;
+      const settings = { ...master };
+      await stageMessage(
+        "Rendering " +
+          format.toUpperCase() +
+          " · " +
+          rate / 1000 +
+          " kHz. Keep this tab open.",
+      );
+      const mix =
+        renderCache?.mix.sampleRate === rate && renderCache.key === exportKey()
+          ? renderCache.mix
+          : await render(tracks, settings, length(), rate);
+      let note = "";
+      if (
+        bits !== 32 &&
+        [0, 1].some((ch) => mix.getChannelData(ch).some((v) => Math.abs(v) > 1))
+      ) {
+        await stageMessage("Protecting peaks before encoding…");
+        // Keep cached master PCM intact for future float exports and comparisons.
+        const safe = c.createBuffer(2, mix.length, rate);
+        for (let ch = 0; ch < 2; ch++)
+          safe.copyToChannel(mix.getChannelData(ch), ch);
+        safe.tpReduction = limitPeaks(safe, -1.2);
+        note = "Peak protection applied. ";
+        await deliver(safe);
+      } else await deliver(mix);
+      async function deliver(audio) {
+        await stageMessage("Encoding " + format.toUpperCase() + "…");
+        let file = encode(audio, format, bits, $("dither").checked);
+        let mp3Stats;
+        if (
+          format === "mp3" &&
+          (settings.finalGain > 0 ||
+            settings.tpEnabled ||
+            audio.tpReduction > 0)
+        ) {
+          const ceiling = Math.min(-1.2, settings.tpCeiling);
+          let trim = 0;
+          for (let pass = 0; pass < 4; pass++) {
+            await stageMessage("Checking decoded MP3 peaks…");
+            let decoded;
+            try {
+              decoded = await new OfflineAudioContext(
+                2,
+                1,
+                44100,
+              ).decodeAudioData(await file.arrayBuffer());
+            } catch {
+              note +=
+                "Could not check MP3 peaks. Use WAV for verified peak protection. ";
+              break;
+            }
+            const peak = 20 * Math.log10(truePeak(decoded));
+            if (peak <= ceiling || pass === 3) {
+              if (reference) mp3Stats = measure(decoded);
+              note += "MP3 " + peak.toFixed(1) + " dBTP. ";
+              if (peak > ceiling)
+                note += "Above ceiling. Use WAV for exact protection. ";
+              break;
+            }
+            // Some decoders saturate at full scale, hiding the true overshoot.
+            trim += Math.max(peak >= -0.01 ? 2 : 0.5, peak - ceiling + 0.5);
+            decoded = null;
+            await stageMessage(
+              "Allowing " + trim.toFixed(1) + " dB of MP3 headroom…",
+            );
+            file = encode(audio, format, bits, false, 10 ** (-trim / 20));
+          }
+        }
+        if (!file.size) throw Error("The encoder returned an empty file.");
+        if (audio.tpReduction > 3)
+          note +=
+            "High limiting (" +
+            audio.tpReduction.toFixed(1) +
+            " dB). Try less boost. ";
+        if (reference) {
+          // A codec or memory error during optional analysis must never prevent saving.
+          try {
+            const stats =
+              format === "wav"
+                ? measure(audio)
+                : (mp3Stats ?? measure(await decode(file)));
+            compareReference(stats, format.toUpperCase() + " export");
+          } catch {
+            note += "Reference analysis unavailable. ";
+          }
+        }
+        if (window.StudioAndroid) {
+          await stageMessage("Saving to Downloads…");
+          await download(file, name);
+          msg(note + "Saved " + name + " to Downloads");
+          modal.close();
+          return;
+        }
+        releaseFile();
+        const link = $("downloadReady");
+        link.href = URL.createObjectURL(file);
+        link.download = name;
+        link.textContent =
+          "Download " +
+          format.toUpperCase() +
+          " · " +
+          (file.size / 1048576).toFixed(1) +
+          " MB";
+        readyFile = { name, blob: file };
+        $("saveAs").hidden = typeof window.showSaveFilePicker !== "function";
+        $("exportReady").hidden = false;
+        modal.close();
+        msg(note + "File ready. Use Download if it didn’t start.");
+        link.click();
+      }
+    } catch (e) {
+      $("exportStatus").textContent =
+        "Export failed. " +
+        e.message +
+        " Try 44.1 kHz WAV or close other tabs to free memory.";
+    } finally {
+      exporting = false;
+      controls.forEach((el) => (el.disabled = false));
+    }
   };
 rows.forEach((r, k) =>
   add(

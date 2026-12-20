@@ -427,3 +427,53 @@ test("All six cleanup filters agree in streamed blocks and offline renders", () 
   for (let i = 0; i < 2; i++)
     assert.deepEqual(file.getChannelData(i), live.getChannelData(i));
 });
+
+import { finishOutput } from "./src/delivery.js";
+test("Final boost adds clean gain below the ceiling and protects peaks above it", () => {
+  const settings = {
+    finalGain: 6,
+    tpEnabled: false,
+    tpCeiling: 0,
+    tpFactor: 4,
+    tpLook: 5,
+    tpRelease: 100,
+  };
+  const quiet = sine(500, 0.05),
+    before = power(quiet);
+  finishOutput(quiet, settings);
+  assert.ok(Math.abs(20 * Math.log10(power(quiet) / before) - 6) < 0.001);
+  assert.equal(quiet.tpReduction, 0);
+  for (const ceiling of [0, -3]) {
+    const loud = sine(500, 0.9);
+    finishOutput(loud, { ...settings, tpCeiling: ceiling });
+    assert.ok(loud.tpReduction > 5);
+    assert.ok(truePeak(loud) <= 10 ** (Math.min(-1.2, ceiling) / 20) + 1e-6);
+  }
+});
+test("Live final boost follows the rack even without the manual limiter", () => {
+  const chain = monitorChain(
+    48000,
+    createProcessor,
+    six,
+    toneFactory,
+    liveLimit,
+    kernel,
+    transform,
+    findPeaks,
+    qualityMeter,
+  );
+  chain.configure({
+    ...finishingDefaults(),
+    ...rackDefaults(),
+    finalGain: 9,
+    tpCeiling: 0,
+    tpFactor: 4,
+    tpLook: 5,
+    tpRelease: 100,
+  });
+  const b = sine(500, 0.6);
+  const l = b.getChannelData(0),
+    r = b.getChannelData(1);
+  chain.process(l, r, l, r);
+  assert.ok(power(b) > 0.55 && truePeak(b) < 0.873);
+});
