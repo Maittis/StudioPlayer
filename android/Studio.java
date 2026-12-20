@@ -42,9 +42,11 @@ public class Studio extends Activity {
                 if ("https".equals(uri.getScheme()) && HOST.equals(uri.getHost()) && path != null
                     && path.matches("/(index.html|assets/[a-zA-Z0-9._-]+)")) {
                     String type = path.endsWith(".js") ? "text/javascript" :
+                        path.endsWith(".png") ? "image/png" :
+                        path.endsWith(".svg") ? "image/svg+xml" :
                         path.endsWith(".css") ? "text/css" : "text/html";
                     try {
-                        return new WebResourceResponse(type,"UTF-8",getAssets().open(path.substring(1)));
+                        return new WebResourceResponse(type,type.equals("image/png") ? null : "UTF-8",getAssets().open(path.substring(1)));
                     } catch (IOException ignored) {}
                 }
                 return new WebResourceResponse("text/plain","UTF-8",null);

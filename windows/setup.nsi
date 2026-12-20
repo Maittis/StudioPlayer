@@ -1,6 +1,8 @@
 Unicode true
 !include "MUI2.nsh"
 !include "x64.nsh"
+!define MUI_ICON "studio.ico"
+!define MUI_UNICON "studio.ico"
 Name "Studio Player Pro"
 OutFile "../build/StudioPlayerSetup.exe"
 InstallDir "$LOCALAPPDATA\Programs\Studio Player Pro"
@@ -30,7 +32,7 @@ Section
   WriteRegStr HKCU "${APPKEY}" "DisplayName" "Studio Player Pro"
   WriteRegStr HKCU "${APPKEY}" "DisplayIcon" "$INSTDIR\StudioPlayer.exe"
   WriteRegStr HKCU "${APPKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
-  WriteRegStr HKCU "${APPKEY}" "DisplayVersion" "1.0.7"
+  WriteRegStr HKCU "${APPKEY}" "DisplayVersion" "1.0.8"
 SectionEnd
 Section "Uninstall"
   Delete "$SMPROGRAMS\Studio Player Pro.lnk"

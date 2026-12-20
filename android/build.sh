@@ -7,7 +7,7 @@ mkdir -p build
 work=$(mktemp -d "$PWD/build/android.XXXXXX")
 mkdir -p "$work/classes" "$work/assets"
 cp -R dist/NOTICE.txt dist/index.html dist/assets "$work/assets/"
-"$tools/aapt" package -f -M android/AndroidManifest.xml -I "$jar" -A "$work/assets" -F "$work/app.apk"
+"$tools/aapt" package -f -M android/AndroidManifest.xml -S android/res -I "$jar" -A "$work/assets" -F "$work/app.apk"
 if [ -n "${ECJ:-}" ]; then
  java -jar "$ECJ" -8 -proc:none -classpath "$jar" -d "$work/classes" android/Studio.java
 else
@@ -26,3 +26,4 @@ fi
 "$tools/apksigner" sign --ks build/debug.jks --ks-pass pass:android --out build/StudioPlayer.apk "$work/aligned.apk"
 fi
 "$tools/apksigner" verify --verbose build/StudioPlayer.apk
+"$tools/aapt" dump badging build/StudioPlayer.apk | grep -F "icon='res/mipmap-anydpi-v26/studio.xml'"

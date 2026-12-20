@@ -31,7 +31,7 @@ func main() {
 		}
 		static.ServeHTTP(w, r)
 	}))
-	window := webview.New(false)
+	window := webview.NewWithOptions(webview.WebViewOptions{WindowOptions: webview.WindowOptions{IconId: 1}})
 	if window == nil {
 		log.Fatal("WebView2 runtime required")
 	}
