@@ -191,6 +191,22 @@ try {
     await page.textContent("#mixVerdict"),
     /Ready to try|Listen to|Revisit/,
   );
+  await page.click("#fullAfro");
+  assert.equal(await page.getAttribute("#fullToggle", "aria-pressed"), "true");
+  await page.click("#fullRoots");
+  assert.match(await page.textContent("#fullHint"), /Sleeping Dogs/);
+  await page.click("#fullListen");
+  await page.waitForFunction(
+    () => document.querySelector("#fullListen").textContent === "Pause",
+  );
+  await page.click("#halt");
+  await page.click("#firmPush");
+  await page.waitForFunction(
+    () => !document.querySelector("#firmPush").disabled,
+  );
+  assert.match(await page.textContent("#pushStatus"), /Peak ceiling/);
+  assert.match(await page.textContent("#gainReport"), /LUFS/);
+  await page.click("#resetMaster");
   await page.click("#useProject");
   await page.waitForFunction(() =>
     document.getElementById("sourceName").textContent.includes("Project mix"),

@@ -94,7 +94,14 @@ export const balancePresets = {
   },
 };
 export function characterDefaults() {
-  const out = { balance: false, ...balanceDefaults() };
+  const out = {
+    fullness: false,
+    fullBass: 1,
+    fullBody: 1.5,
+    fullSpace: 12,
+    balance: false,
+    ...balanceDefaults(),
+  };
   for (const [key, , , fields] of units) {
     out[key] = false;
     for (const [id, , , , , value] of fields) out[id] = value;
@@ -207,7 +214,38 @@ export function character(rate) {
     balance.punch = amp(cfg.balanceKick) - 1;
     balance.presence = amp(cfg.balanceVoice) - 1;
   }
+  let full;
   function configure(next) {
+    if (!next.fullness) full = null;
+    else {
+      if (!full) {
+        const bass = band(65, 1.25),
+          body = band(133, 1.3);
+        // First-order side shelf with unity DC gain. Side changes cancel in mono.
+        const k = Math.tan((Math.PI * 500) / rate),
+          b = 1 / (1 + k),
+          a = (1 - k) / (1 + k);
+        let prev = 0,
+          high = 0;
+        full = {
+          process(l, r) {
+            for (let i = 0; i < l.length; i++) {
+              const mid = (l[i] + r[i]) / 2,
+                side = (l[i] - r[i]) / 2;
+              high = b * (side - prev) + a * high;
+              prev = side;
+              const weight = bass(mid) * full.bass + body(mid) * full.body;
+              const space = high * full.space;
+              l[i] += weight + space;
+              r[i] += weight - space;
+            }
+          },
+        };
+      }
+      full.bass = amp(next.fullBass) - 1;
+      full.body = amp(next.fullBody) - 1;
+      full.space = next.fullSpace / 100;
+    }
     configureBalance(next);
     s = next;
     drive = 1 + s.valveDrive * 0.035;
@@ -251,6 +289,7 @@ export function character(rate) {
   }
   function process(l, r) {
     balance?.process(l, r);
+    full?.process(l, r);
     if (!(s.tube || s.tape || s.enhance || s.exciter || s.clarity)) return;
     for (let i = 0; i < l.length; i++) {
       let a = l[i],

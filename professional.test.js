@@ -95,3 +95,54 @@ test("Kick control emphasizes the onset rather than raising the sustained bass",
   assert.ok(toneGain(78, 0.25, false, kickOnly, 0, 882) > 1.5);
   assert.ok(Math.abs(toneGain(78, 0.25, false, kickOnly)) < 0.01);
 });
+import { fullnessPlan, pushPlan } from "./src/fullness.js";
+import { finishOutput, truePeak } from "./src/delivery.js";
+test("Speaker fullness lifts body and upper sides while protecting sub bass and mono", () => {
+  function change(hz, side) {
+    const a = audio(
+      (t, ch) => 0.15 * Math.sin(2 * Math.PI * hz * t) * (side && ch ? -1 : 1),
+    );
+    const level = () =>
+      Math.sqrt(
+        a
+          .getChannelData(0)
+          .slice(44100)
+          .reduce((sum, x) => sum + x * x, 0),
+      );
+    const before = level();
+    processMaster(a, {
+      ...characterDefaults(),
+      fullness: true,
+      fullBass: 2,
+      fullBody: 2,
+      fullSpace: 25,
+    });
+    if (side)
+      assert.ok(
+        a
+          .getChannelData(0)
+          .every((x, i) => Math.abs(x + a.getChannelData(1)[i]) < 1e-6),
+      );
+    return 20 * Math.log10(level() / before);
+  }
+  assert.ok(change(65, false) > 1.9 && change(133, false) > 1.9);
+  assert.ok(change(15, false) < 0.2);
+  assert.ok(change(65, true) < 0.1 && change(3000, true) > 1.5);
+});
+test("Reference voicings differ and avoid widening mono sources", () => {
+  const source = { bands: [-20, -6, -8], sideRatio: 0, correlation: 1 };
+  const roots = fullnessPlan(source, true),
+    afro = fullnessPlan(source, false);
+  assert.equal(roots.fullSpace, 0);
+  assert.ok(roots.fullBass > afro.fullBass && roots.fullBody < afro.fullBody);
+});
+test("Auto boost respects peak budget and limits the rendered signal", () => {
+  const a = audio((t) => 0.5 * Math.sin(2 * Math.PI * 1000 * t));
+  const plan = pushPlan(-22, -6, -1, true);
+  assert.equal(plan.finalGain, 7.5);
+  assert.equal(pushPlan(-22, -6, -1, false).finalGain, 6);
+  assert.equal(pushPlan(-9, -5, -1, true).finalGain, 0);
+  finishOutput(a, { ...plan, tpLook: 5, tpRelease: 100, tpFactor: 4 });
+  assert.ok(20 * Math.log10(truePeak(a)) <= -1.19);
+  assert.ok(a.tpReduction < 3);
+});

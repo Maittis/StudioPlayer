@@ -1,3 +1,6 @@
+import { fullnessPlan, pushPlan } from "./fullness.js";
+import { finishOutput } from "./delivery.js";
+import { fadeOutput } from "./fades.js";
 import {
   connectClip,
   scheduleFade,
@@ -128,7 +131,7 @@ function stop() {
     s.route.disconnect();
   }
   sources = [];
-  $("gainListen").textContent = "Play live";
+  $("fullListen").textContent = $("gainListen").textContent = "Play live";
   $("play").textContent = "▶ Play";
 }
 function seek(pos) {
@@ -153,7 +156,7 @@ function play() {
   playId++;
   $("liveCheck").textContent = "";
   playing = true;
-  $("gainListen").textContent = "Pause";
+  $("fullListen").textContent = $("gainListen").textContent = "Pause";
   $("play").textContent = "Ⅱ Pause";
   for (const t of tracks) {
     if (t.start + t.buffer.duration <= offset) continue;
@@ -1331,7 +1334,56 @@ function showBalance() {
     : "Off · Choose a preset or enable balance to hear these settings.";
 }
 $("balanceControls").oninput = showBalance;
+$("fullListen").onclick = () => (playing ? stop() : play());
+$("toPush").onclick = () => $("loudPanel").scrollIntoView({ block: "center" });
+$("fullToggle").onclick = () =>
+  applyMaster({ fullness: !master.fullness }, "Speaker fullness updated");
+for (const [id, roots] of [
+  ["fullAfro", false],
+  ["fullRoots", true],
+]) {
+  $(id).onclick = () => {
+    if (!sourceProfile) {
+      $("fullHint").textContent =
+        "Load a song and wait for the mix check first.";
+      return;
+    }
+    const patch = fullnessPlan(sourceProfile, roots);
+    applyMaster(
+      {
+        ...patch,
+        tpEnabled: true,
+        tpCeiling: Math.min(-1.2, master.tpCeiling),
+      },
+      "Speaker fullness enabled",
+    );
+    $("fullHint").textContent =
+      $(id).textContent +
+      " · Tailored to your original mix. " +
+      (patch.fullSpace
+        ? "Compare with Bypass fullness at the same volume."
+        : "No extra width added. Your mix is already wide, has little stereo detail or may lose sound in mono.");
+  };
+}
 function signatureUI() {
+  $("fullToggle").textContent = master.fullness
+    ? "Bypass fullness"
+    : "Enable fullness";
+  $("fullToggle").setAttribute("aria-pressed", master.fullness);
+  $("fullToggle").classList.toggle("active", master.fullness);
+  $("fullHint").textContent = master.fullness
+    ? "If the bass gets boomy, lower Deep bass first."
+    : "Choose a sound or enable fullness to use the controls.";
+  $("fullControls").replaceChildren();
+  for (const args of [
+    ["fullBass", "Deep bass · 65 Hz (dB)", 0, 4, 0.1],
+    ["fullBody", "Body · 133 Hz (dB)", 0, 4, 0.1],
+    ["fullSpace", "Extra width above 500 Hz (%)", 0, 35, 1],
+  ]) {
+    slider($("fullControls"), master, ...args);
+    $("fullControls").lastElementChild.querySelector("input").disabled =
+      !master.fullness;
+  }
   $("balanceControls").replaceChildren();
   for (const [key, title, min, max, step] of balanceFields)
     slider($("balanceControls"), master, key, title, min, max, step);
@@ -1422,6 +1474,7 @@ function refreshMaster() {
   update();
 }
 function invalidate() {
+  $("pushStatus").textContent = "";
   $("gainReport").textContent = "";
   renderCache = null;
   if (livePreset) stop();
@@ -2398,6 +2451,59 @@ for (const id of ["finalGain", "exportGain"]) {
     $("undoMaster").disabled = false;
   };
   $(id).oninput = () => changeGain(+$(id).value);
+}
+for (const id of ["gentlePush", "firmPush"]) {
+  $(id).onclick = async () => {
+    const version = revision;
+    const status = $("pushStatus");
+    $("gentlePush").disabled = $("firmPush").disabled = true;
+    try {
+      status.textContent =
+        "Checking your processed song before the final boost…";
+      const settings = {
+        ...master,
+        finalGain: 0,
+        tpEnabled: false,
+        fadeIn: 0,
+        fadeOut: 0,
+      };
+      const mix = await render(tracks, settings, length());
+      if (version !== revision) return;
+      const before = measure(mix);
+      const peak = 20 * Math.log10(truePeak(mix, null, settings.tpFactor));
+      const plan = pushPlan(
+        before.lufs,
+        peak,
+        settings.tpCeiling,
+        id === "firmPush",
+      );
+      status.textContent = "Protecting peaks and checking the result…";
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      if (version !== revision) return;
+      finishOutput(mix, { ...settings, ...plan });
+      fadeOutput(mix, master);
+      const stats = measure(mix);
+      if (!Number.isFinite(stats.lufs))
+        throw Error("No music detected after fades.");
+      applyMaster(plan, "Final loudness checked");
+      rendered(mix, stats);
+      displayStats(stats, "Measured after boost");
+      status.textContent =
+        (plan.finalGain
+          ? "Added " + plan.finalGain + " dB."
+          : "No extra boost recommended. The song is already loud or peaks need room.") +
+        " Peak ceiling " +
+        plan.tpCeiling +
+        " dBTP. " +
+        (mix.tpReduction > 3
+          ? "Peaks are being squeezed hard. Lower the level going into the limiter."
+          : "Play the mastered track to check the kick and vocal.");
+    } catch (e) {
+      if (version === revision) status.textContent = e.message;
+    } finally {
+      $("gentlePush").disabled = $("firmPush").disabled = false;
+    }
+  };
 }
 $("gainReset").onclick = () =>
   applyMaster({ finalGain: 0 }, "Final boost reset");
