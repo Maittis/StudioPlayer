@@ -81,7 +81,7 @@ export function masterBus(c, settings, out) {
   update();
   return { input: chain.input, update };
 }
-export function render(tracks, master, seconds, rate = 44100) {
+export function render(tracks, master, seconds, rate = 44100, startAt = 0) {
   const size = Math.ceil(seconds * rate),
     delay = master.linearEQ ? latency(rate) : 0;
   const c = new OfflineAudioContext(2, size + delay, rate);
@@ -91,7 +91,16 @@ export function render(tracks, master, seconds, rate = 44100) {
       continue;
     const s = c.createBufferSource();
     s.buffer = t.buffer;
-    connectClip(c, s, t, strip(c, t, bus.input).input, t.start);
+    const offset = Math.max(0, startAt - t.start);
+    if (offset >= t.buffer.duration || t.start >= startAt + seconds) continue;
+    connectClip(
+      c,
+      s,
+      t,
+      strip(c, t, bus.input).input,
+      Math.max(0, t.start - startAt),
+      offset,
+    );
   }
   const snapshot = { ...master };
   return c.startRendering().then((buffer) => {

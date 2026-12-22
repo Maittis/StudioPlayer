@@ -6,13 +6,16 @@ export function fullnessPlan(source, roots) {
     (p) => p.name === (roots ? "Roots Bass" : "Afro Presence"),
   );
   const lift = (i, base) =>
-    Math.round(10 * clamp(base + 0.35 * (ref.bands[i] - source.bands[i]), 3)) /
-    10;
+    Math.round(
+      10 *
+        Math.max(0.8, clamp(base + 0.35 * (ref.bands[i] - source.bands[i]), 5)),
+    ) / 10;
   const spread = source.sideRatio;
   return {
     fullness: true,
-    fullBass: lift(1, roots ? 1.6 : 0.6),
-    fullBody: lift(2, roots ? 0.8 : 1.6),
+    fullBass: lift(1, roots ? 3.8 : 1.9),
+    fullBody: lift(2, roots ? 2.1 : 4),
+    fullRound: roots ? 58 : 78,
     fullSpace:
       spread > 0.001 && source.correlation >= 0.25
         ? Math.round(clamp(12 + 60 * (ref.sideRatio - spread), 25))

@@ -146,3 +146,37 @@ test("Auto boost respects peak budget and limits the rendered signal", () => {
   assert.ok(20 * Math.log10(truePeak(a)) <= -1.19);
   assert.ok(a.tpReduction < 3);
 });
+test("Roundness produces an audible upper bass octave and survives live block boundaries", () => {
+  const input = () => audio((t) => 0.15 * Math.sin(2 * Math.PI * 70 * t));
+  const a = input(),
+    b = input();
+  const settings = {
+    ...characterDefaults(),
+    fullness: true,
+    fullRound: 90,
+    fullBody: 4,
+    fullBass: 3.2,
+  };
+  processMaster(a, settings);
+  const stage = character(44100);
+  stage.configure(settings);
+  for (let i = 0; i < b.length; i += 128)
+    stage.process(
+      ...[0, 1].map((ch) => b.getChannelData(ch).subarray(i, i + 128)),
+    );
+  assert.deepEqual(a.getChannelData(0), b.getChannelData(0));
+  const x = a.getChannelData(0).subarray(44100);
+  const amplitude = (hz) =>
+    (2 *
+      Math.hypot(
+        ...[Math.cos, Math.sin].map((fn) =>
+          x.reduce(
+            (sum, v, i) => sum + v * fn((2 * Math.PI * hz * i) / 44100),
+            0,
+          ),
+        ),
+      )) /
+    44100;
+  assert.ok(amplitude(140) > 0.015);
+  assert.ok(amplitude(0) < 0.0001);
+});

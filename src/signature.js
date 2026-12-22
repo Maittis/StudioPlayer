@@ -96,8 +96,9 @@ export const balancePresets = {
 export function characterDefaults() {
   const out = {
     fullness: false,
-    fullBass: 1,
-    fullBody: 1.5,
+    fullBass: 3,
+    fullBody: 3.5,
+    fullRound: 65,
     fullSpace: 12,
     balance: false,
     ...balanceDefaults(),
@@ -221,6 +222,17 @@ export function character(rate) {
       if (!full) {
         const bass = band(65, 1.25),
           body = band(133, 1.3);
+        // Keep the dry attack. Lift quieter bass tails and translate the
+        // fundamental up an octave for speakers with limited low extension.
+        const sustainGuard = band(100, 0.5),
+          sustainBand = band(105, 1.05),
+          isolate = band(70, 1.25),
+          octave = band(145, 1.25),
+          smooth = band(145, 1.25);
+        let envelope = 0,
+          bassPeak = 0;
+        const catchPeak = follow(1),
+          relax = follow(115);
         // First-order side shelf with unity DC gain. Side changes cancel in mono.
         const k = Math.tan((Math.PI * 500) / rate),
           b = 1 / (1 + k),
@@ -234,7 +246,24 @@ export function character(rate) {
                 side = (l[i] - r[i]) / 2;
               high = b * (side - prev) + a * high;
               prev = side;
-              const weight = bass(mid) * full.bass + body(mid) * full.body;
+              const low = bass(mid),
+                core = sustainBand(sustainGuard(mid));
+              const fundamental = isolate(low);
+              envelope +=
+                (Math.abs(core) - envelope) *
+                (Math.abs(core) > envelope ? catchPeak : relax);
+              bassPeak +=
+                (Math.abs(fundamental) - bassPeak) *
+                (Math.abs(fundamental) > bassPeak ? catchPeak : relax);
+              // Squaring generates the second harmonic. Two bandpasses reject
+              // DC and reduce intermodulation outside the upper bass range.
+              const harmonic = smooth(
+                octave((fundamental * fundamental) / (0.045 + bassPeak)),
+              );
+              const round =
+                (core * 0.95) / (1 + envelope * 6) + harmonic * 0.85;
+              const weight =
+                low * full.bass + body(mid) * full.body + full.round * round;
               const space = high * full.space;
               l[i] += weight + space;
               r[i] += weight - space;
@@ -245,6 +274,7 @@ export function character(rate) {
       full.bass = amp(next.fullBass) - 1;
       full.body = amp(next.fullBody) - 1;
       full.space = next.fullSpace / 100;
+      full.round = (next.fullRound ?? 0) / 100;
     }
     configureBalance(next);
     s = next;

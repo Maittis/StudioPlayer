@@ -191,6 +191,22 @@ try {
     await page.textContent("#mixVerdict"),
     /Ready to try|Listen to|Revisit/,
   );
+  await page.click("#fullRoundPreset");
+  assert.equal(
+    await page.inputValue('#fullControls [aria-label^="Roundness"]'),
+    "90",
+  );
+  for (const id of ["fullBefore", "fullAfter"]) {
+    await page.click("#" + id);
+    await page.waitForFunction(
+      (id) => document.getElementById(id).textContent.includes("Stop"),
+      id,
+    );
+    assert.match(await page.textContent("#fullCompare"), /Matched loudness/);
+  }
+  await page.click("#fullToggle");
+  assert.equal(await page.getAttribute("#fullToggle", "aria-pressed"), "false");
+  assert.doesNotMatch(await page.textContent("#fullAfter"), /Stop/);
   await page.click("#fullAfro");
   assert.equal(await page.getAttribute("#fullToggle", "aria-pressed"), "true");
   await page.click("#fullRoots");

@@ -25,7 +25,7 @@ import { qualityMeter, qualityText, scanQuality } from "./monitor.js";
 import { bankUI, monitor, drawBank, setBankRender } from "./bank.js";
 import { names as bandNames, edges } from "./six.js";
 import { dial, showReduction } from "./hardware.js";
-import { createAudition } from "./audition.js";
+import { monitoringGains, createAudition } from "./audition.js";
 import { stages, suggest } from "./finishing.js";
 import {
   banks,
@@ -114,8 +114,11 @@ function length() {
 function position() {
   return playing ? Math.max(0, c.currentTime - origin) : offset;
 }
-let checkClip;
+let checkClip,
+  fullPair,
+  comparisonId = 0;
 function stop() {
+  comparisonId++;
   checkClip?.stop();
   if (livePreset) {
     livePreset = null;
@@ -406,7 +409,7 @@ $("songWave").onclick = (e) => {
   play();
 };
 // Replay exactly the same passage through a temporary path outside the master.
-function playCheck(audio, time, mode, button) {
+function playCheck(audio, time, mode, button, trim = 1) {
   const wasPlaying = checkClip?.button === button;
   stop();
   listenOff();
@@ -434,8 +437,8 @@ function playCheck(audio, time, mode, button) {
     edge = Math.min(0.01, duration / 3);
   gain.gain
     .setValueAtTime(0, now)
-    .linearRampToValueAtTime(0.8, now + edge)
-    .setValueAtTime(0.8, now + duration - edge)
+    .linearRampToValueAtTime(0.8 * trim, now + edge)
+    .setValueAtTime(0.8 * trim, now + duration - edge)
     .linearRampToValueAtTime(0, now + duration);
   const label = button.textContent;
   button.textContent = label.replace("▶", "■ Stop");
@@ -1336,8 +1339,82 @@ function showBalance() {
 $("balanceControls").oninput = showBalance;
 $("fullListen").onclick = () => (playing ? stop() : play());
 $("toPush").onclick = () => $("loudPanel").scrollIntoView({ block: "center" });
+const fullGuard = () => ({
+  tpEnabled: true,
+  tpCeiling: Math.min(-1.2, master.tpCeiling),
+});
 $("fullToggle").onclick = () =>
-  applyMaster({ fullness: !master.fullness }, "Speaker fullness updated");
+  applyMaster(
+    { fullness: !master.fullness, ...(!master.fullness ? fullGuard() : {}) },
+    "Speaker fullness updated",
+  );
+$("fullRoundPreset").onclick = () =>
+  applyMaster(
+    {
+      ...fullGuard(),
+      fullness: true,
+      fullBass: 3.2,
+      fullBody: 4,
+      fullRound: 90,
+      fullSpace: 12,
+    },
+    "Full & round enabled",
+  );
+for (const [index, id] of ["fullBefore", "fullAfter"].entries()) {
+  $(id).onclick = async () => {
+    const active = checkClip?.button === $(id);
+    stop();
+    listenOff();
+    if (active) return;
+    c.resume();
+    const token = comparisonId,
+      version = revision;
+    const start = Math.max(0, Math.min(position(), length() - 6));
+    const status = $("fullCompare");
+    try {
+      if (
+        !fullPair ||
+        fullPair.start !== start ||
+        fullPair.version !== version
+      ) {
+        status.textContent = "Matching playback levels…";
+        const settings = { ...master, fadeIn: 0, fadeOut: 0 };
+        const clips = await Promise.all(
+          [false, true].map((fullness) =>
+            render(
+              tracks,
+              { ...settings, fullness },
+              Math.min(6, length()),
+              44100,
+              start,
+            ),
+          ),
+        );
+        if (token !== comparisonId || version !== revision) return;
+        const stats = clips.map((clip) => ({
+          ...measure(clip),
+          tp: 20 * Math.log10(truePeak(clip)),
+        }));
+        if (stats.some((x) => !Number.isFinite(x.lufs)))
+          throw Error(
+            "Choose a passage with music using Play live, then pause.",
+          );
+        fullPair = { start, version, clips, gains: monitoringGains(stats) };
+      }
+      const { clips, gains } = fullPair;
+      playCheck(clips[index], 0, null, $(id), gains[index]);
+      status.textContent =
+        "Matched loudness · " +
+        start.toFixed(1) +
+        " s · " +
+        (master.fullness
+          ? "Fullness is on for export."
+          : "Preview only. Enable fullness to include it in the master.");
+    } catch (e) {
+      if (token === comparisonId) status.textContent = e.message;
+    }
+  };
+}
 for (const [id, roots] of [
   ["fullAfro", false],
   ["fullRoots", true],
@@ -1372,12 +1449,13 @@ function signatureUI() {
   $("fullToggle").setAttribute("aria-pressed", master.fullness);
   $("fullToggle").classList.toggle("active", master.fullness);
   $("fullHint").textContent = master.fullness
-    ? "If the bass gets boomy, lower Deep bass first."
+    ? "Use Play live to hear changes. Original stays untouched. Lower Roundness if the kick loses definition."
     : "Choose a sound or enable fullness to use the controls.";
   $("fullControls").replaceChildren();
   for (const args of [
-    ["fullBass", "Deep bass · 65 Hz (dB)", 0, 4, 0.1],
-    ["fullBody", "Body · 133 Hz (dB)", 0, 4, 0.1],
+    ["fullRound", "Roundness · bass sustain & harmonics (%)", 0, 100, 1],
+    ["fullBass", "Deep bass · 65 Hz (dB)", 0, 6, 0.1],
+    ["fullBody", "Body · 133 Hz (dB)", 0, 6, 0.1],
     ["fullSpace", "Extra width above 500 Hz (%)", 0, 35, 1],
   ]) {
     slider($("fullControls"), master, ...args);
@@ -1474,6 +1552,14 @@ function refreshMaster() {
   update();
 }
 function invalidate() {
+  if (
+    fullPair &&
+    (checkClip?.button === $("fullBefore") ||
+      checkClip?.button === $("fullAfter"))
+  )
+    checkClip.stop();
+  fullPair = null;
+  $("fullCompare").textContent = "";
   $("pushStatus").textContent = "";
   $("gainReport").textContent = "";
   renderCache = null;
@@ -2269,6 +2355,7 @@ function resetSessionMaster(settings = {}) {
   bypass = false;
   for (const key in monitor) delete monitor[key];
   Object.assign(master, masterDefaults(), { fadeIn: 0, fadeOut: 0 }, settings);
+  if (settings.fullness && settings.fullRound == null) master.fullRound = 0;
   if (settings?.threshold0 != null && settings.threshold5 == null) {
     for (const k of ["threshold", "ratio", "trim"])
       [0, 0, 1, 1, 2, 2].forEach(
