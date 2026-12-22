@@ -17,8 +17,8 @@
       href="./assets/studio-icon.svg"
     />
     <link rel="apple-touch-icon" href="./assets/studio-icon.png" />
-    <script type="module" crossorigin src="./assets/index-CvzQ01Ae.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DZ_5Cnuc.css">
+    <script type="module" crossorigin src="./assets/index-g7luiroV.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BrE0S4gF.css">
   </head>
   <body>
     <header>
@@ -353,6 +353,17 @@
             Switch on a module to hear it live. Color stages run before the
             plug-in rack. The limiter shares its settings with Final processing.
           </p>
+          <article class="rack" id="fullPanel">
+            <div class="masterRow"><h3>Speaker fullness</h3>
+            <button id="fullToggle">Enable fullness</button>
+            <button id="fullListen">Play live</button></div>
+            <p>After cleanup, bring back weight in the middle and open up the sound above the bass. Your cuts stay in place.</p>
+            <div class="masterRow"><button id="fullAfro">Shekere · warm punch</button>
+            <button id="fullRoots">Sleeping Dogs · deep bass</button></div>
+            <div id="fullControls"></div>
+            <p id="fullHint" role="status"></p>
+            <button id="toPush">Go to final loudness ↓</button>
+          </article>
           <article class="rack" id="balancePanel">
             <div class="masterRow">
               <h3>Kick, bass &amp; vocal balance</h3>
@@ -441,6 +452,10 @@
           </h2>
           <article class="rack" id="loudPanel">
             <h3>Final loudness</h3>
+            <div class="masterRow"><button id="gentlePush">Keep punch · −12 LUFS</button>
+            <button id="firmPush" class="green">Push louder · −10 LUFS</button></div>
+            <p>Checks the whole song and replaces Boost. Stops short of the target if peaks need too much squeezing. Listen for roughness or a weaker kick.</p>
+            <p id="pushStatus" role="status"></p>
             <label
               >Boost
               <input
